@@ -1,0 +1,154 @@
+import { badRequest } from '../errors.js';
+import { nowIso } from '../db.js';
+import { branchWhere } from './scope.js';
+
+const DAY = 86_400_000;
+const iso = (ms) => new Date(ms).toISOString();
+
+// Range is [from 00:00Z, to+1day 00:00Z). Default: the last 30 days including today.
+export function resolveRange({ from, to }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const toDate = to ?? today;
+  const fromDate = from ?? new Date(Date.parse(`${toDate}T00:00:00Z`) - 29 * DAY).toISOString().slice(0, 10);
+  const start = Date.parse(`${fromDate}T00:00:00Z`);
+  const end = Date.parse(`${toDate}T00:00:00Z`) + DAY;
+  if (end <= start) throw badRequest('"from" must not be after "to"');
+  const days = Math.round((end - start) / DAY);
+  if (days > 3660) throw badRequest("Date range too large (max 10 years)");
+  const prevEnd = start;
+  const prevStart = start - (end - start);
+  return { from: fromDate, to: toDate, start: iso(start), end: iso(end), days, prevStart: iso(prevStart), prevEnd: iso(prevEnd) };
+}
+
+function metrics(db, scope, branchId, start, end) {
+  const p1 = [];
+  const bw1 = branchWhere(scope, 'branch_id', p1, branchId);
+  const sales = db.prepare(
+    `SELECT COALESCE(SUM(amount_cents),0) AS revenue_cents, COUNT(*) AS orders, COUNT(DISTINCT customer_id) AS buying_customers
+     FROM purchases WHERE ${bw1} AND purchased_at >= ? AND purchased_at < ?`,
+  ).get(...p1, start, end);
+  const p2 = [];
+  const bw2 = branchWhere(scope, 'branch_id', p2, branchId);
+  const newCustomers = db.prepare(`SELECT COUNT(*) n FROM customers WHERE ${bw2} AND registered_at >= ? AND registered_at < ?`).get(...p2, start, end).n;
+  return { ...sales, new_customers: newCustomers, avg_order_cents: sales.orders ? Math.round(sales.revenue_cents / sales.orders) : 0 };
+}
+
+const pct = (cur, prev) => (prev === 0 ? (cur === 0 ? 0 : null) : Math.round(((cur - prev) / prev) * 1000) / 10);
+
+export function summary(db, scope, range, branchId = null) {
+  const cur = metrics(db, scope, branchId, range.start, range.end);
+  const prev = metrics(db, scope, branchId, range.prevStart, range.prevEnd);
+  const p = [];
+  const bw = branchWhere(scope, 'c.branch_id', p, branchId);
+  const totals = db.prepare(`SELECT COUNT(*) AS total_customers, COALESCE(SUM(c.status='active'),0) AS active_customers FROM customers c WHERE ${bw}`).get(...p);
+  const p2 = [nowIso()];
+  const bw2 = branchWhere(scope, 'branch_id', p2, branchId);
+  const f = db.prepare(
+    `SELECT COALESCE(SUM(status IN ('open','in_progress')),0) AS open_followups,
+            COALESCE(SUM(status IN ('open','in_progress') AND due_at IS NOT NULL AND due_at < ?),0) AS overdue_followups,
+            COALESCE(SUM(kind='inquiry' AND status IN ('open','in_progress')),0) AS open_inquiries
+     FROM followups WHERE ${bw2}`,
+  ).get(...p2);
+  let branchesActive = null;
+  if (scope.isAdmin && branchId == null) branchesActive = db.prepare("SELECT COUNT(*) n FROM branches WHERE status='active'").get().n;
+  return {
+    range: { from: range.from, to: range.to, days: range.days },
+    current: cur,
+    previous: prev,
+    change_pct: {
+      revenue: pct(cur.revenue_cents, prev.revenue_cents),
+      orders: pct(cur.orders, prev.orders),
+      new_customers: pct(cur.new_customers, prev.new_customers),
+      avg_order: pct(cur.avg_order_cents, prev.avg_order_cents),
+    },
+    totals: { ...totals, ...f, active_branches: branchesActive },
+  };
+}
+
+function assertGranularity(range, granularity) {
+  if (granularity === 'day' && range.days > 366) throw badRequest('Daily view supports up to 366 days. Use monthly grouping for longer ranges.');
+}
+
+function buckets(range, granularity) {
+  const keys = [];
+  const s = new Date(range.start), e = Date.parse(range.end);
+  if (granularity === 'month') {
+    let y = s.getUTCFullYear(), m = s.getUTCMonth();
+    while (Date.UTC(y, m, 1) < e) { keys.push(`${y}-${String(m + 1).padStart(2, '0')}`); m++; if (m > 11) { m = 0; y++; } }
+  } else {
+    for (let t = Date.parse(range.start); t < e; t += DAY) keys.push(iso(t).slice(0, 10));
+  }
+  return keys;
+}
+const keyLen = (g) => (g === 'month' ? 7 : 10);
+
+export function salesTrend(db, scope, range, granularity, branchId = null) {
+  assertGranularity(range, granularity);
+  const p = [];
+  const bw = branchWhere(scope, 'branch_id', p, branchId);
+  const rows = db.prepare(
+    `SELECT substr(purchased_at,1,${keyLen(granularity)}) AS k, SUM(amount_cents) AS revenue_cents, COUNT(*) AS orders
+     FROM purchases WHERE ${bw} AND purchased_at >= ? AND purchased_at < ? GROUP BY k`,
+  ).all(...p, range.start, range.end);
+  const m = new Map(rows.map((r) => [r.k, r]));
+  return { granularity, points: buckets(range, granularity).map((k) => ({ period: k, revenue_cents: m.get(k)?.revenue_cents ?? 0, orders: m.get(k)?.orders ?? 0 })) };
+}
+
+export function acquisitionTrend(db, scope, range, granularity, branchId = null) {
+  assertGranularity(range, granularity);
+  const p = [];
+  const bw = branchWhere(scope, 'branch_id', p, branchId);
+  const rows = db.prepare(
+    `SELECT substr(registered_at,1,${keyLen(granularity)}) AS k, COUNT(*) AS n FROM customers
+     WHERE ${bw} AND registered_at >= ? AND registered_at < ? GROUP BY k`,
+  ).all(...p, range.start, range.end);
+  const m = new Map(rows.map((r) => [r.k, r.n]));
+  return { granularity, points: buckets(range, granularity).map((k) => ({ period: k, new_customers: m.get(k) ?? 0 })) };
+}
+
+// Admin only: one row per branch. Each metric is a separate grouped subquery, joined on
+// branch_id, so joins can never multiply rows and inflate totals.
+export function branchPerformance(db, range) {
+  const rows = db.prepare(
+    `SELECT b.id, b.code, b.name, b.city, b.status,
+       COALESCE(s.revenue_cents,0) AS revenue_cents, COALESCE(s.orders,0) AS orders,
+       CASE WHEN COALESCE(s.orders,0) > 0 THEN CAST(ROUND(1.0*s.revenue_cents/s.orders) AS INTEGER) ELSE 0 END AS avg_order_cents,
+       COALESCE(s.buying_customers,0) AS buying_customers,
+       COALESCE(n.new_customers,0) AS new_customers, COALESCE(t.total_customers,0) AS total_customers,
+       COALESCE(f.open_followups,0) AS open_followups, COALESCE(f.overdue_followups,0) AS overdue_followups,
+       COALESCE(pv.revenue_cents,0) AS previous_revenue_cents
+     FROM branches b
+     LEFT JOIN (SELECT branch_id, SUM(amount_cents) revenue_cents, COUNT(*) orders, COUNT(DISTINCT customer_id) buying_customers FROM purchases WHERE purchased_at >= ? AND purchased_at < ? GROUP BY branch_id) s ON s.branch_id = b.id
+     LEFT JOIN (SELECT branch_id, SUM(amount_cents) revenue_cents FROM purchases WHERE purchased_at >= ? AND purchased_at < ? GROUP BY branch_id) pv ON pv.branch_id = b.id
+     LEFT JOIN (SELECT branch_id, COUNT(*) new_customers FROM customers WHERE registered_at >= ? AND registered_at < ? GROUP BY branch_id) n ON n.branch_id = b.id
+     LEFT JOIN (SELECT branch_id, COUNT(*) total_customers FROM customers GROUP BY branch_id) t ON t.branch_id = b.id
+     LEFT JOIN (SELECT branch_id, SUM(status IN ('open','in_progress')) open_followups,
+                SUM(status IN ('open','in_progress') AND due_at IS NOT NULL AND due_at < ?) overdue_followups FROM followups GROUP BY branch_id) f ON f.branch_id = b.id
+     ORDER BY revenue_cents DESC, b.name`,
+  ).all(range.start, range.end, range.prevStart, range.prevEnd, range.start, range.end, nowIso());
+  const totalRevenue = rows.reduce((a, r) => a + r.revenue_cents, 0);
+  return rows.map((r, i) => ({
+    ...r, rank: i + 1,
+    revenue_share_pct: totalRevenue ? Math.round((r.revenue_cents / totalRevenue) * 1000) / 10 : 0,
+    revenue_change_pct: pct(r.revenue_cents, r.previous_revenue_cents),
+  }));
+}
+
+export function topCustomers(db, scope, range, branchId = null, limit = 10) {
+  const p = [];
+  const bw = branchWhere(scope, 'p.branch_id', p, branchId);
+  return db.prepare(
+    `SELECT c.id, c.name, b.name AS branch_name, SUM(p.amount_cents) AS revenue_cents, COUNT(*) AS orders
+     FROM purchases p JOIN customers c ON c.id = p.customer_id AND c.branch_id = p.branch_id JOIN branches b ON b.id = p.branch_id
+     WHERE ${bw} AND p.purchased_at >= ? AND p.purchased_at < ? GROUP BY c.id ORDER BY revenue_cents DESC, c.id LIMIT ?`,
+  ).all(...p, range.start, range.end, limit);
+}
+
+export function paymentMix(db, scope, range, branchId = null) {
+  const p = [];
+  const bw = branchWhere(scope, 'branch_id', p, branchId);
+  return db.prepare(
+    `SELECT payment_method, SUM(amount_cents) AS revenue_cents, COUNT(*) AS orders FROM purchases
+     WHERE ${bw} AND purchased_at >= ? AND purchased_at < ? GROUP BY payment_method ORDER BY revenue_cents DESC`,
+  ).all(...p, range.start, range.end);
+}

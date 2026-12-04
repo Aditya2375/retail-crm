@@ -1,0 +1,36 @@
+import { useState } from 'react';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { useAuth } from '../auth.jsx';
+import { Field } from '../components/ui.jsx';
+
+export default function Login({ portal }) {
+  const { login, user, ready } = useAuth();
+  const nav = useNavigate();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (ready && user) return <Navigate to={user.must_change_password ? '/change-password' : `/${user.role}`} replace />;
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true); setError('');
+    try {
+      const u = await login(portal, email.trim(), password);
+      nav(u.must_change_password ? '/change-password' : `/${u.role}`, { replace: true });
+    } catch (err) {
+      setError(err.status === 400 ? 'Enter a valid email and your password.' : err.message);
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="center-screen">
+      <form className="card login" onSubmit={submit} noValidate>
+        <h1>{portal === 'admin' ? 'Admin sign in' : 'Manager sign in'}</h1>
+        {error && <div className="error-box" role="alert">{error}</div>}
+        <Field label="Email">{(id) => <input id={id} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />}</Field>
+        <Field label="Password">{(id) => <input id={id} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />}</Field>
+        <button className="btn primary block" disabled={busy || !email || !password}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        <p className="muted small"><Link to={portal === 'admin' ? '/manager/login' : '/admin/login'}>{portal === 'admin' ? 'Branch manager? Sign in here' : 'Administrator? Sign in here'}</Link></p>
+      </form>
+    </div>
+  );
+}

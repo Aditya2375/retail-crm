@@ -1,0 +1,92 @@
+import { z } from 'zod';
+import { AppError, notFound } from './errors.js';
+
+// ---- reusable field types -------------------------------------------------
+const emptyToNull = (v) => (typeof v === 'string' && v.trim() === '' ? null : v);
+
+export const optText = (max) =>
+  z.preprocess(emptyToNull, z.string().trim().max(max).nullable().optional());
+
+export const requiredText = (min, max) => z.string().trim().min(min).max(max);
+
+export const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
+
+export const optEmail = z.preprocess(emptyToNull, email.nullable().optional());
+
+// Phone: strip common separators, then require 7-15 digits with an optional leading +.
+export const optPhone = z.preprocess(
+  (v) => {
+    v = emptyToNull(v);
+    return typeof v === 'string' ? v.replace(/[\s().-]/g, '') : v;
+  },
+  z.string().regex(/^\+?\d{7,15}$/, 'Enter a valid phone number (7-15 digits)').nullable().optional(),
+);
+
+export const password = z
+  .string()
+  .min(10, 'Password must be at least 10 characters')
+  .max(128, 'Password must be at most 128 characters')
+  .regex(/[a-z]/, 'Password needs a lowercase letter')
+  .regex(/[A-Z]/, 'Password needs an uppercase letter')
+  .regex(/\d/, 'Password needs a digit');
+
+export const id = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+function validDate(s) {
+  const d = new Date(s.length === 10 ? `${s}T00:00:00Z` : s);
+  return !Number.isNaN(d.getTime()) && (s.length !== 10 || d.toISOString().slice(0, 10) === s);
+}
+// Accepts YYYY-MM-DD or a full ISO timestamp, normalises to an ISO UTC string.
+export const dateTime = z
+  .string()
+  .trim()
+  .refine((s) => (ISO_DATE.test(s) || /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) && validDate(s), 'Invalid date')
+  .transform((s) => new Date(s.length === 10 ? `${s}T00:00:00Z` : s).toISOString());
+
+export const pastDateTime = dateTime.refine(
+  (iso) => new Date(iso).getTime() <= Date.now() + 5 * 60_000,
+  'Date cannot be in the future',
+);
+
+export const optDateTime = z.preprocess(emptyToNull, dateTime.nullable().optional());
+export const optPastDateTime = z.preprocess(emptyToNull, pastDateTime.nullable().optional());
+
+export const dateOnly = z.string().trim().regex(ISO_DATE).refine(validDate, 'Invalid date');
+
+// Amount arrives as a decimal number (e.g. 1499.50) and is stored as integer cents.
+export const amount = z
+  .number({ error: 'Amount must be a number' })
+  .positive('Amount must be greater than 0')
+  .max(10_000_000, 'Amount is too large')
+  .refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, 'At most 2 decimal places')
+  .transform((n) => Math.round(n * 100));
+
+export const pagination = {
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+};
+
+export const nonEmptyPatch = (schema) =>
+  schema.partial().refine((o) => Object.keys(o).length > 0, 'Provide at least one field to update');
+
+// ---- middleware-ish helpers -----------------------------------------------
+// Parses req[where] and returns the cleaned value. Unknown keys in bodies are rejected
+// (z.strictObject), which is what stops mass-assignment such as sending branch_id or role.
+export function parse(schema, data) {
+  const r = schema.safeParse(data ?? {});
+  if (r.success) return r.data;
+  const fields = {};
+  for (const issue of r.error.issues) {
+    let key = issue.path.join('.') || '_';
+    if (issue.code === 'unrecognized_keys') key = issue.keys.join(',');
+    fields[key] ??= issue.code === 'unrecognized_keys' ? 'Field not allowed' : issue.message;
+  }
+  throw new AppError(400, 'VALIDATION', 'Please check the highlighted fields', fields);
+}
+
+export function idParam(value) {
+  const n = Number(value);
+  if (!/^\d{1,15}$/.test(String(value)) || !Number.isSafeInteger(n) || n < 1) throw notFound();
+  return n;
+}

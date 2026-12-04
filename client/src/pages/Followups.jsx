@@ -1,0 +1,83 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { api, qs } from '../api.js';
+import { useFetch } from '../components/hooks.js';
+import { Badge, Empty, ErrorBox, Field, Modal, Pager, Spinner } from '../components/ui.jsx';
+import { useToast } from '../components/Toast.jsx';
+import { date, label } from '../format.js';
+
+function Resolve({ item, portal, onClose, onSaved }) {
+  const toast = useToast();
+  const [status, setStatus] = useState(item.status); const [note, setNote] = useState(item.resolution_note || '');
+  const [priority, setPriority] = useState(item.priority);
+  const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true); setMsg('');
+    try { await api(`/api/${portal}/followups/${item.id}`, { method: 'PATCH', body: { status, priority, resolution_note: note } }); toast('Updated'); onSaved(); } catch (err) { setMsg(err.message); setBusy(false); }
+  };
+  return (
+    <Modal title={item.title} onClose={onClose}>
+      <form onSubmit={save}>
+        {msg && <div className="error-box" role="alert">{msg}</div>}
+        <p className="muted">{item.customer_name} · {label(item.kind)}{item.due_at && ` · due ${date(item.due_at)}`}</p>
+        {item.details && <p className="pre">{item.details}</p>}
+        <div className="row">
+          <Field label="Status">{(id) => <select id={id} value={status} onChange={(e) => setStatus(e.target.value)}><option value="open">Open</option><option value="in_progress">In progress</option><option value="done">Done</option><option value="cancelled">Cancelled</option></select>}</Field>
+          <Field label="Priority">{(id) => <select id={id} value={priority} onChange={(e) => setPriority(e.target.value)}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>}</Field>
+        </div>
+        <Field label="Resolution note">{(id) => <textarea id={id} rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
+        <div className="modal-actions"><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div>
+      </form>
+    </Modal>
+  );
+}
+
+export default function Followups({ portal }) {
+  const admin = portal === 'admin';
+  const [f, setF] = useState({ status: 'active', kind: '', priority: '', overdue: false, mine: false, branch_id: '' });
+  const [page, setPage] = useState(1);
+  const [edit, setEdit] = useState(null);
+  const params = { ...f, page, pageSize: 25 };
+  const { data, error, loading, reload } = useFetch(() => api(`/api/${portal}/followups${qs(params)}`), [JSON.stringify(params)]);
+  const branches = useFetch(() => (admin ? api('/api/admin/branches') : Promise.resolve(null)), [admin]);
+  const set = (k, v) => { setF({ ...f, [k]: v }); setPage(1); };
+  const toast = useToast();
+  const quick = async (item, status) => {
+    try { await api(`/api/${portal}/followups/${item.id}`, { method: 'PATCH', body: { status } }); toast(status === 'done' ? 'Marked done' : 'Updated'); reload(); } catch (err) { toast(err.message, 'error'); }
+  };
+  return (
+    <div>
+      <div className="page-head"><h1>{admin ? 'Follow-ups & inquiries' : 'Follow-ups & inquiries'}</h1></div>
+      <div className="filters">
+        <label>Status <select value={f.status} onChange={(e) => set('status', e.target.value)}><option value="active">Open / in progress</option><option value="">All</option><option value="done">Done</option><option value="cancelled">Cancelled</option></select></label>
+        <label>Kind <select value={f.kind} onChange={(e) => set('kind', e.target.value)}><option value="">Both</option><option value="follow_up">Follow-ups</option><option value="inquiry">Inquiries</option></select></label>
+        <label>Priority <select value={f.priority} onChange={(e) => set('priority', e.target.value)}><option value="">Any</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+        {admin && <label>Branch <select value={f.branch_id} onChange={(e) => set('branch_id', e.target.value)}><option value="">All</option>{branches.data?.data.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
+        <label className="check"><input type="checkbox" checked={f.overdue} onChange={(e) => set('overdue', e.target.checked)} /> Overdue only</label>
+        <label className="check"><input type="checkbox" checked={f.mine} onChange={(e) => set('mine', e.target.checked)} /> Assigned to me</label>
+      </div>
+      <ErrorBox error={error} retry={reload} />
+      <div className="card flush">
+        <div className="table-wrap"><table className={loading ? 'dim' : ''}>
+          <thead><tr><th>Due</th><th>Title</th><th>Customer</th>{admin && <th>Branch</th>}<th>Priority</th><th>Status</th><th>Assigned</th><th /></tr></thead>
+          <tbody>{data?.data.map((x) => (
+            <tr key={x.id}>
+              <td className={x.overdue ? 'warn' : ''}>{x.due_at ? date(x.due_at) : '-'}{x.overdue ? <div className="small">overdue</div> : null}</td>
+              <td><b>{x.title}</b><div className="muted small">{label(x.kind)}</div></td>
+              <td><Link to={`/${portal}/customers/${x.customer_id}`}>{x.customer_name}</Link></td>
+              {admin && <td>{x.branch_name}</td>}
+              <td><Badge value={x.priority} /></td><td><Badge value={x.status} /></td><td>{x.assigned_to_name || '-'}</td>
+              <td className="actions">
+                {['open', 'in_progress'].includes(x.status) ? <button className="btn small" onClick={() => quick(x, 'done')}>Done</button> : <button className="btn small" onClick={() => quick(x, 'open')}>Reopen</button>}
+                <button className="btn small" onClick={() => setEdit(x)}>Details</button>
+              </td>
+            </tr>))}</tbody>
+        </table></div>
+        {!data && loading && <Spinner />}
+        {data && data.data.length === 0 && <Empty>Nothing here. Nice and clear.</Empty>}
+        <Pager data={data} onPage={setPage} />
+      </div>
+      {edit && <Resolve item={edit} portal={portal} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />}
+    </div>
+  );
+}
