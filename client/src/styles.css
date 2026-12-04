@@ -430,3 +430,6 @@ p a { text-decoration: underline; text-underline-offset: 2px; }
   .tour { bottom: 8px; padding: 10px 12px; max-height: 34vh; overflow: auto; border-radius: 12px; }
   .tour h2 { font-size: 1rem; margin: 4px 0; } .tour p { font-size: .88rem; line-height: 1.4; margin-bottom: 8px; }
 }
+
+/* the generic .card max-width above must not widen the sign-in and landing cards */
+.card.login { max-width: 400px; } .card.landing { max-width: 620px; }
