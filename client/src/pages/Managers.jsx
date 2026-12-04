@@ -67,7 +67,7 @@ export default function Managers() {
       <ErrorBox error={error} retry={reload} />
       <div className="card flush">
         <div className="table-wrap" tabIndex={0}><table>
-          <thead><tr><th>Name</th><th>Branch</th><th>Last sign-in</th><th>Status</th><th /></tr></thead>
+          <thead><tr><th>Name</th><th>Branch</th><th>Last sign-in</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>{data?.data.map((m) => (
             <tr key={m.id}><td><b>{m.name}</b><div className="muted small">{m.email}</div></td>
               <td>{m.branch_name || <span className="warn">Unassigned</span>}</td><td>{m.last_login_at ? dateTime(m.last_login_at) : 'Never'}{m.must_change_password ? <div className="muted small">temporary password</div> : null}</td>

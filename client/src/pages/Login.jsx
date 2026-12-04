@@ -22,7 +22,7 @@ export default function Login({ portal }) {
     } finally { setBusy(false); }
   };
   return (
-    <div className="center-screen">
+    <main className="center-screen">
       <form className="card login" onSubmit={submit} noValidate>
         <h1>{portal === 'admin' ? 'Admin sign in' : 'Manager sign in'}</h1>
         {error && <div className="error-box" role="alert">{error}</div>}
@@ -31,6 +31,6 @@ export default function Login({ portal }) {
         <button className="btn primary block" disabled={busy || !email || !password}>{busy ? 'Signing in…' : 'Sign in'}</button>
         <p className="muted small"><Link to={portal === 'admin' ? '/manager/login' : '/admin/login'}>{portal === 'admin' ? 'Branch manager? Sign in here' : 'Administrator? Sign in here'}</Link></p>
       </form>
-    </div>
+    </main>
   );
 }

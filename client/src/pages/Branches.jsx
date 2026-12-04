@@ -77,7 +77,7 @@ export default function Branches() {
       <ErrorBox error={error} retry={reload} />
       <div className="card flush">
         <div className="table-wrap" tabIndex={0}><table>
-          <thead><tr><th>Code</th><th>Name</th><th>City</th><th>Phone</th><th className="r">Managers</th><th className="r">Customers</th><th className="r">Target (this month)</th><th>Status</th><th /></tr></thead>
+          <thead><tr><th>Code</th><th>Name</th><th>City</th><th>Phone</th><th className="r">Managers</th><th className="r">Customers</th><th className="r">Target (this month)</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>{data?.data.map((b) => (
             <tr key={b.id}><td><b>{b.code}</b></td><td>{b.name}<div className="muted small">{b.address}</div></td><td>{b.city}</td><td>{b.phone || '-'}</td>
               <td className="r">{num(b.manager_count)}</td><td className="r">{num(b.customer_count)}</td>

@@ -224,7 +224,7 @@ function Tab({ base, kind, reloadKey, renderRow, head }) {
       <ErrorBox error={error} retry={reload} />
       {!data && loading && <Spinner />}
       {data && (data.data.length === 0 ? <Empty>Nothing recorded yet.</Empty> : (
-        <div className="table-wrap" tabIndex={0}><table><thead><tr>{head.map((h) => <th key={h} className={h === 'Amount' ? 'r' : ''}>{h}</th>)}</tr></thead><tbody>{data.data.map(renderRow)}</tbody></table></div>
+        <div className="table-wrap" tabIndex={0}><table><thead><tr>{head.map((h) => <th key={h} className={h === 'Amount' ? 'r' : ''}>{h || <span className="sr-only">Actions</span>}</th>)}</tr></thead><tbody>{data.data.map(renderRow)}</tbody></table></div>
       ))}
       <Pager data={data} onPage={setPage} />
     </div>

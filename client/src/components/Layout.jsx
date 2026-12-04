@@ -85,7 +85,7 @@ export default function Layout({ portal }) {
           <button className="icon-btn menu" onClick={() => setOpen(true)} aria-label="Open menu">☰</button>
           <span className="topbar-title">{portal === 'admin' ? 'Chain administration' : user.branch_name || 'Branch'}</span>
           <span className="spacer" />
-          <button className="search-trigger" onClick={() => setPalette(true)} aria-label="Search (Ctrl K)">
+          <button className="search-trigger" onClick={() => setPalette(true)} aria-label="Search anything, Ctrl K">
             <span aria-hidden>⌕</span><span className="search-text">Search anything…</span><kbd>Ctrl K</kbd>
           </button>
           <Notifications portal={portal} />

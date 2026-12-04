@@ -58,7 +58,7 @@ export default function App() {
       <Route path="/manager" element={<Protected role="manager" />}>
         {PortalRoutes({ portal: 'manager' })}
       </Route>
-      <Route path="*" element={<div className="center-screen"><div className="card"><h1>Page not found</h1><a href="/">Go home</a></div></div>} />
+      <Route path="*" element={<main className="center-screen"><div className="card"><h1>Page not found</h1><a href="/">Go home</a></div></main>} />
     </Routes>
   );
 }

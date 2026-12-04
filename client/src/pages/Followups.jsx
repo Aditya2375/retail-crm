@@ -114,7 +114,7 @@ export default function Followups({ portal }) {
       {view === 'board' && <Board data={data} admin={admin} onEdit={setEdit} onMove={move} loading={loading && !data} />}
       {view === 'table' && <div className="card flush">
         <div className="table-wrap" tabIndex={0}><table className={loading ? 'dim' : ''}>
-          <thead><tr><th>Due</th><th>Title</th><th>Customer</th>{admin && <th>Branch</th>}<th>Priority</th><th>Status</th><th>Assigned</th><th /></tr></thead>
+          <thead><tr><th>Due</th><th>Title</th><th>Customer</th>{admin && <th>Branch</th>}<th>Priority</th><th>Status</th><th>Assigned</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>{data?.data.map((x) => (
             <tr key={x.id}>
               <td className={x.overdue ? 'warn' : ''}>{x.due_at ? date(x.due_at) : '-'}{x.overdue ? <div className="small">overdue</div> : null}</td>

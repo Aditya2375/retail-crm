@@ -23,7 +23,7 @@ export default function ChangePassword() {
     } catch (err) { setError(err.message); setFields(err.fields || {}); } finally { setBusy(false); }
   };
   return (
-    <div className="center-screen">
+    <main className="center-screen">
       <form className="card login" onSubmit={submit}>
         <h1>{user.must_change_password ? 'Set a new password' : 'Change password'}</h1>
         {user.must_change_password && <p className="muted">You signed in with a temporary password. Choose your own before continuing.</p>}
@@ -34,6 +34,6 @@ export default function ChangePassword() {
         <button className="btn primary block" disabled={busy}>{busy ? 'Saving…' : 'Save password'}</button>
         <button type="button" className="btn block" onClick={async () => { await logout(); nav('/'); }}>Sign out</button>
       </form>
-    </div>
+    </main>
   );
 }

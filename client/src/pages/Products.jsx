@@ -67,7 +67,7 @@ export default function Products() {
       <ErrorBox error={error} retry={reload} />
       <div className="card flush">
         <div className="table-wrap" tabIndex={0}><table className={loading ? 'dim' : ''}>
-          <thead><tr><th>SKU</th><th>Name</th><th>Category</th><th className="r">Price</th><th>Status</th><th /></tr></thead>
+          <thead><tr><th>SKU</th><th>Name</th><th>Category</th><th className="r">Price</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>{data?.data.map((p) => (
             <tr key={p.id}><td><b>{p.sku}</b></td><td>{p.name}</td><td>{p.category || '-'}</td><td className="r">{money(p.price_cents)}</td>
               <td><Badge value={p.status} /></td>
