@@ -31,7 +31,7 @@ Real setup without demo data: `ADMIN_EMAIL=you@x.com ADMIN_NAME="You" ADMIN_PASS
 
 Development with hot reload: `npm run dev:server` and `npm run dev:client` (Vite on :5173 proxies /api to :4000).
 
-Tests: `npm test` (62 API tests: auth, sessions, lockout, RBAC matrix, branch isolation, validation, injection, timezone-aware reports math, products and line items, tags, tiers, targets, timeline, search, notifications, bulk actions, CSV import).
+Tests: `npm test` (63 API tests: auth, sessions, lockout, RBAC matrix, branch isolation, validation, injection, timezone-aware reports math, products and line items, tags, tiers, targets, timeline, search, notifications, bulk actions, CSV import).
 
 ## Environment variables
 
@@ -51,7 +51,7 @@ server/src
   routes/           auth.js, admin.js (branches, managers, products, targets, audit), shared.js (customers, follow-ups, reports, search, notifications for BOTH portals)
   services/         customers, followups, reports, products, tags, targets, search, notifications, loyalty, scope (the branch-isolation helper), tz (business timezone)
   seed.js create-admin.js
-server/test         62 tests (node:test)
+server/test         63 tests (node:test)
 client/src          React app: pages/, components/, api.js, auth.jsx
 docs                WALKTHROUGH.md, REQUIREMENTS.md, CRITIC_REPORT.md, screens/
 ```

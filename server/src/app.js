@@ -23,6 +23,7 @@ export function createApp(overrides = {}) {
   if (config.trustProxy) app.set('trust proxy', 1);
 
   app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'"], imgSrc: ["'self'", 'data:'], objectSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"] } } }));
+  app.use((_req, res, next) => { res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()'); next(); });
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   // The CSV import body is allowed to be bigger than a normal API call (schema caps the
   // text at 500 KB), so it gets its own parser first; express.json skips an already-read body.

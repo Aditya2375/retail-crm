@@ -151,3 +151,12 @@ test('manager without a branch, or on an inactive branch, gets nothing', async (
   assert.equal((await m5.get('/api/manager/customers')).body.error.code, 'BRANCH_INACTIVE');
   await admin.patch(`/api/admin/branches/${S.branchIds[4]}`, { status: 'active' });
 });
+
+test('security headers are present on API and client responses', async () => {
+  const r = await fetch(`${S.base}/api/health`);
+  assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(r.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.match(r.headers.get('permissions-policy'), /camera=\(\)/);
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  assert.equal(r.headers.get('x-powered-by'), null);
+});
