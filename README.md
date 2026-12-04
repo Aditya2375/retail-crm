@@ -47,7 +47,7 @@ server/src
   routes/           auth.js, admin.js (branches, managers, products, targets, audit), shared.js (customers, follow-ups, reports, search, notifications for BOTH portals)
   services/         customers, followups, reports, products, tags, targets, search, notifications, loyalty, scope (the branch-isolation helper), tz (business timezone)
   seed.js create-admin.js
-server/test         54 tests (node:test)
+server/test         62 tests (node:test)
 client/src          React app: pages/, components/, api.js, auth.jsx
 docs                WALKTHROUGH.md, REQUIREMENTS.md, CRITIC_REPORT.md, screens/
 ```
