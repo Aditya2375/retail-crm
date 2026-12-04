@@ -114,6 +114,41 @@ export async function seed(db, N = defaultConfig.scryptN) {
         }
       }
     });
+    // ---- signature customers: a few hand-written stories so the demo has a face on every segment.
+    // Appended after the generated crowd, so the random sequence above is untouched.
+    const prod = (name) => prodRows.find((x) => x.name === name);
+    const stories = [
+      { b: 0, name: 'Meera Krishnamurthy', city: 'Bengaluru', reg: 310, tags: ['VIP', 'Festival Shopper'], note: 'Prefers silk and handloom. Always asks for the festive preview first.',
+        buys: [[6, ['Festive Saree']], [19, ['Silk Kurta Set', 'Leather Handbag']], [38, ['Analog Watch']], [95, ['Festive Saree', 'Leather Wallet']], [160, ['Silk Kurta Set']]],
+        talk: ['visit', 'Came in for the festive preview, wants a blue silk piece set aside.'], follow: ['Share festive offers', 'Hold the blue silk saree until Saturday.', 'high'] },
+      { b: 1, name: 'Rohan Bhattacharya', city: 'Bengaluru', reg: 240, tags: ['Wholesale'], note: 'Runs a gifting business. Orders in bulk before Diwali and Raksha Bandhan.',
+        buys: [[210, ['Cotton Kurta Set', 'Formal Shirt']], [230, ['Canvas Sneakers']]], talk: ['call', 'Said he will reorder after the quarter closes.'], follow: ['Call back about order', 'Quote for 40 cotton kurta sets.', 'medium'] },
+      { b: 2, name: 'Sunita Deshpande', city: 'Delhi', reg: 400, tags: ['At Risk'], note: 'Was a regular until spring. Likes the Connaught Place store for the weekday quiet.',
+        buys: [[112, ['Leather Handbag', 'Sunglasses']], [150, ['Festive Saree']], [201, ['Home Decor Set']], [260, ['Analog Watch']]], talk: ['message', 'Did not reply to the last two offers.'] },
+      { b: 3, name: 'Imran Qureshi', city: 'Mumbai', reg: 28, tags: ['New'], note: 'Walked in for headphones, stayed for the demo wall.',
+        buys: [[4, ['Wireless Headphones']]], talk: ['visit', 'Asked about the loyalty programme.'], follow: ['Share festive offers', 'Send the loyalty programme details.', 'low'] },
+      { b: 3, name: 'Kavita Pillai', city: 'Mumbai', reg: 365, tags: ['VIP'], note: 'Buys gifts for a large family. Prefers UPI.',
+        buys: [[3, ['Kitchen Starter Set']], [14, ['Bluetooth Speaker', 'Leather Wallet']], [27, ['Denim Jacket']], [41, ['Running Shoes']], [80, ['Home Decor Set']], [130, ['Festive Saree']]], talk: ['email', 'Asked for an invoice copy for a corporate gift.'] },
+      { b: 4, name: 'Venkat Rao', city: 'Hyderabad', reg: 520, tags: [], note: 'Moved cities. Kept for history.',
+        buys: [[300, ['Formal Shirt']], [340, ['Canvas Sneakers']]], talk: ['note', 'Last visit before relocating.'] },
+      { b: 0, name: 'Ananya Hegde', city: 'Bengaluru', reg: 95, tags: [], note: 'Student. Shops the weekend sales.',
+        buys: [[70, ['Canvas Sneakers']], [20, ['Cotton Kurta Set']]], talk: ['message', 'Wants a heads-up on the next sale.'] },
+    ];
+    stories.forEach((c) => {
+      const email = `${c.name.toLowerCase().replace(/[^a-z]+/g, '.')}@example.com`;
+      const phone = `+91${int(7000000000, 9999999999)}`;
+      const bid = ids[c.b];
+      const cid = Number(ci.run(bid, c.name, email, phone, phoneKey(phone), `${int(1, 99)} Park Street`, c.city, c.note, 'active', at(c.reg), mgrIds[c.b], created, created).lastInsertRowid);
+      c.buys.forEach(([daysAgo, items]) => {
+        const lines = items.map((n) => ({ ...prod(n), qty: 1 }));
+        const total = lines.reduce((a, l) => a + l.price_cents, 0);
+        const pid = Number(pi.run(cid, bid, total, lines.map((l) => `1 × ${l.name}`).join(', '), pick(['card', 'upi']), at(daysAgo), mgrIds[c.b], created).lastInsertRowid);
+        for (const l of lines) pii.run(pid, bid, l.id, l.name, 1, l.price_cents);
+      });
+      for (const t of c.tags) ctIns.run(cid, bid, tagIds[t], created);
+      if (c.talk) ii.run(cid, bid, c.talk[0], c.talk[1], at(2), mgrIds[c.b], created);
+      if (c.follow) fi.run(cid, bid, 'follow_up', c.follow[0], c.follow[1], c.follow[2], 'open', new Date(now + 1 * DAY).toISOString(), mgrIds[c.b], null, null, mgrIds[c.b], created, created);
+    });
   })();
   return { branchIds: ids, managerIds: mgrIds };
 }

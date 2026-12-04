@@ -116,3 +116,12 @@ test('a query made only of joiners is rejected by search and means "no filter" i
   const p = await m.get(`/api/manager/products?q=${zw}`);
   assert.equal(p.status, 200);
 });
+
+test('the hand-written signature customers land in the segment their story says', async () => {
+  const a = await adminClient(S.base);
+  const want = { 'Meera Krishnamurthy': 'loyal', 'Kavita Pillai': 'loyal', 'Sunita Deshpande': 'at_risk', 'Imran Qureshi': 'new', 'Rohan Bhattacharya': 'lost', 'Ananya Hegde': 'active' };
+  for (const [name, health] of Object.entries(want)) {
+    const r = await a.get(`/api/admin/customers?q=${encodeURIComponent(name)}`);
+    assert.equal(r.body.data[0]?.health, health, name);
+  }
+});

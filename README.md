@@ -15,7 +15,7 @@ https://retail-crm-djsy.onrender.com (free tier: first load after idle takes 30 
 ```bash
 npm install && npm --prefix client install
 npm run build            # builds the React app into client/dist
-npm run seed             # DEMO data: 5 branches, 352 customers, ~1000 purchases (skip if you want an empty system)
+npm run seed             # DEMO data: 5 branches, 359 customers, ~1100 purchases (skip if you want an empty system)
 npm start                # http://localhost:4000  (serves API + UI)
 ```
 
@@ -31,7 +31,7 @@ Real setup without demo data: `ADMIN_EMAIL=you@x.com ADMIN_NAME="You" ADMIN_PASS
 
 Development with hot reload: `npm run dev:server` and `npm run dev:client` (Vite on :5173 proxies /api to :4000).
 
-Tests: `npm test` (78 API tests: relationship health rules and win-back, cohorts, auth, sessions, atomic lockout under parallel attempts, change-password throttle, control-character rejection, RBAC matrix, branch isolation, validation, injection, timezone-aware reports math, products and line items, tags, tiers, targets, timeline, search, notifications, bulk actions, CSV import).
+Tests: `npm test` (79 API tests: relationship health rules and win-back, cohorts, auth, sessions, atomic lockout under parallel attempts, change-password throttle, control-character rejection, RBAC matrix, branch isolation, validation, injection, timezone-aware reports math, products and line items, tags, tiers, targets, timeline, search, notifications, bulk actions, CSV import).
 
 ## What makes it different
 
@@ -58,7 +58,7 @@ server/src
   routes/           auth.js, admin.js (branches, managers, products, targets, audit), shared.js (customers, follow-ups, reports, search, notifications for BOTH portals)
   services/         health (relationship health rules, JS and SQL twins), customers, followups, reports, products, tags, targets, search, notifications, loyalty, scope (the branch-isolation helper), tz (business timezone)
   seed.js create-admin.js
-server/test         78 tests (node:test)
+server/test         79 tests (node:test)
 client/src          React app: pages/, components/, api.js, auth.jsx
 docs                ARCHITECTURE.md, WALKTHROUGH.md, REQUIREMENTS.md, CRITIC_REPORT.md, screens/
 ```
