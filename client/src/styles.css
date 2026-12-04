@@ -191,7 +191,9 @@ td.actions { white-space: nowrap; text-align: right; } td.actions .btn { margin-
 
 /* ---- kanban ---- */
 .board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: start; }
-@media (max-width: 900px) { .board { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .board { grid-template-columns: minmax(0, 1fr); } }
+.board > *, .kboard > * { min-width: 0; }
+@media (hover: none), (max-width: 700px) { .search-trigger kbd { display: none; } }
 .board-col { background: var(--card-2); border: 1px solid var(--line); border-radius: var(--radius); min-height: 200px; padding: 10px; }
 .board-col.drag-over { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .board-col h3 { padding: 4px 8px 10px; display: flex; justify-content: space-between; align-items: center; font-family: var(--sans); font-size: .85rem; }
@@ -323,7 +325,7 @@ td.actions { white-space: nowrap; text-align: right; } td.actions .btn { margin-
 .chart-hint { margin-top: 6px; }
 
 /* target card */
-.target-card { margin: 14px 0 0; }
+.target-card { margin: 14px 0 16px; }
 .target-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .target-head h2 { margin: 0 0 10px; }
 
@@ -333,3 +335,8 @@ td.actions { white-space: nowrap; text-align: right; } td.actions .btn { margin-
 .notice { border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2); border-radius: 10px; padding: 9px 14px; font-size: .88rem; margin-bottom: 12px; }
 
 .bell-icon { width: 20px; height: 20px; display: block; }
+/* Phones: the follow-up board scrolls sideways inside its own container, one column at a time. */
+@media (max-width: 700px) {
+  .kboard { grid-template-columns: repeat(3, minmax(250px, 82%)); overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; -webkit-overflow-scrolling: touch; }
+  .kboard > * { scroll-snap-align: start; }
+}

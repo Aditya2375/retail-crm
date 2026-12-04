@@ -6,6 +6,10 @@ Stack: Node 22 + Express 5, SQLite (better-sqlite3), React 19 + Vite, plain CSS.
 
 Beyond the brief: loyalty tiers and lifetime value, customer segments (tags), a product catalogue with line-item purchases, printable invoices, monthly branch targets, a follow-up kanban board with drag and drop, global search (Ctrl+K), a notification centre, bulk actions, CSV import and export, customer timeline, dark mode, keyboard shortcuts, and drill-down charts.
 
+## Live demo
+
+https://retail-crm-djsy.onrender.com (free tier: first load after idle takes 30 to 60 seconds). The demo logins below work there. It runs on **seed data only**: all customers, emails and phone numbers are made up, the database resets on every restart, and no real personal data should ever be entered into it.
+
 ## Run it
 
 ```bash

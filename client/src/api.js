@@ -7,7 +7,7 @@ export const setUnauthorizedHandler = (fn) => { onUnauthorized = fn; };
 
 export class ApiError extends Error {
   constructor(status, body) {
-    super(body?.error?.message || `Request failed (${status})`);
+    super(body?.error?.message || (status === 403 ? 'That request was blocked. Please change what you typed and try again.' : status === 429 ? 'Too many requests. Wait a moment and try again.' : status >= 500 ? 'The server had a problem. Please try again.' : `Request failed (${status})`));
     this.status = status;
     this.code = body?.error?.code;
     this.fields = body?.error?.fields || {};
