@@ -90,7 +90,7 @@ Decisions worth knowing:
 Three rules worth demoing: an **inactive customer** keeps all history but cannot receive new purchases, interactions or follow-ups until reactivated (the buttons are disabled with an explanation, and the API blocks it too); **deactivating or moving a manager** clears their follow-up assignments so nothing points at a stale owner; and a **deactivated product** disappears from the managers' picker but stays on every old invoice.
 
 ### Relationship health and win-back
-Reports and Dashboard show a health bar (Loyal, Active, New, At risk, Lost); each legend item links to the filtered customer list. Select the At risk rows and press Win-back call. Reports also has the cohort retention heatmap. Rules and tests: docs/ARCHITECTURE.md.
+Reports and Dashboard show a health bar (Loyal, Active, New, At risk, Lost); each legend item links to the filtered customer list. Select the At risk rows and press Win-back call. Reports also has the cohort retention heatmap. The customer page also shows a Next best action line for the segment. Rules and tests: docs/ARCHITECTURE.md.
 
 ## 7. Five-minute demo script
 

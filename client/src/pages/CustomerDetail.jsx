@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
 import { api, qs } from '../api.js';
 import { useBranchManagers, useFetch } from '../components/hooks.js';
-import { Badge, Empty, ErrorBox, Field, Modal, Pager, Spinner, StatCard, TagPills, TierBadge, HealthBadge } from '../components/ui.jsx';
+import { Badge, Empty, ErrorBox, Field, Modal, Pager, Spinner, StatCard, TagPills, TierBadge, HealthBadge, HEALTH_ACTION, HEALTH_HINT, HEALTH_LABELS } from '../components/ui.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { CustomerForm } from './Customers.jsx';
 import { date, dateTime, label, money, toDateInput, when } from '../format.js';
@@ -254,6 +254,13 @@ export default function CustomerDetail({ portal }) {
           <div className="tagline"><TagPills tags={c.tags} /><button className="btn small" onClick={() => setDlg('tags')}>Edit segments</button></div></div>
         <button className="btn" onClick={() => setDlg('edit')}>Edit</button>
       </div>
+      {c.status === 'active' && c.health && (
+        <div className={`card nba h-${c.health}`} role="note">
+          <span className="nba-label">Next best action</span>
+          <p><b>{HEALTH_LABELS[c.health]}</b>: {HEALTH_ACTION[c.health]}</p>
+          <span className="muted small">Why: {HEALTH_HINT[c.health].toLowerCase()}.</span>
+        </div>
+      )}
       <div className="stat-grid">
         <StatCard title="Total spent" value={money(c.total_spent_cents)} />
         <StatCard title="Orders" value={c.purchase_count} />

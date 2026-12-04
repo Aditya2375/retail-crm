@@ -379,3 +379,9 @@ td.actions { max-width: none; } td.actions, td .badge, td .btn { overflow-wrap: 
 .heat-4 { background: color-mix(in srgb, var(--accent) 23%, var(--card)); } .heat-5 { background: color-mix(in srgb, var(--accent) 28%, var(--card)); }
 .heat-6 { background: color-mix(in srgb, var(--accent) 33%, var(--card)); } .heat-7 { background: color-mix(in srgb, var(--accent) 38%, var(--card)); }
 .heat-8 { background: color-mix(in srgb, var(--accent) 43%, var(--card)); } .heat-9 { background: color-mix(in srgb, var(--accent) 48%, var(--card)); }
+
+.nba { border-left: 4px solid var(--line); padding: 12px 16px; }
+.nba p { margin: 2px 0 4px; }
+.nba-label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.nba.h-loyal { border-left-color: var(--ok); } .nba.h-active { border-left-color: var(--blue); } .nba.h-new { border-left-color: var(--violet); }
+.nba.h-at_risk { border-left-color: var(--amber); } .nba.h-lost { border-left-color: var(--danger); }
