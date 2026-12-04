@@ -54,5 +54,18 @@ Found and fixed by this round:
 5. Invoice total row had no spacing; print view did not hide the modal chrome. Fixed.
 6. Customers table showed a bare spinner on first load; now skeleton rows.
 
+## Pass E: independent retest of v2 (round 2)
+Method: the same independent reviewer retested the v2 build. Verdict: no security findings; 8 of 9 earlier fixes verified. Everything below was then fixed and re-verified with 4 new tests (58 total), a full browser e2e run, and fresh screenshots.
+
+1. Kanban Done column stayed empty under the default "Open / in progress" filter, so a card dropped to Done vanished. The board now always loads all statuses and hides the status filter in board view; a drop to Done visibly lands. E2E covers it, including opening a card from the board (the touch path - drag and drop is mouse/pointer; on touch, the card's details modal changes status in one tap).
+2. The acquisition chart bars were black (--accent-2 was never defined). Defined in both themes (copper). Also found and fixed the same class of bug for --warn.
+3. Line-item purchases had no total ceiling (50 lines x 9999 qty x max price). The item total now has the same cap as a manual amount (10,000,000 rupees), with a boundary test at exactly the cap.
+4. Managers could create unlimited chain-wide tags. The vocabulary is now capped at 100 (idempotent upsert-by-name still works at the cap), with a test.
+5. A Rs 0 product was allowed. Products now require a price of at least 0.01, with a test.
+6. Date-only purchases displayed a fake 05:30 time (midnight UTC rendered in IST). A date-only sentinel now renders as a bare date everywhere (list, timeline, invoice), verified in the browser.
+7. Duplicate phone numbers within a branch passed silently. Phones stay non-unique by design (families share numbers), but a duplicate inside one branch now returns 409 PHONE_SHARED naming the other customer, and the UI shows a warning with an explicit "Save anyway" that confirms the intent. Per branch only; the same phone in another branch is unaffected. Tests cover create, edit, and the cross-branch case.
+
+Also re-verified: Password1234 is caught by the password deny-list (new regression test); the CSV export formula guard holds ('=HYPERLINK prefixed, plain +91 phones untouched, UTF-8 BOM); invoice print/save-as-PDF produces a clean standalone document (the invoice now renders through a portal so the app chrome is excluded from print - see docs/screens/invoice-print.pdf).
+
 ## Honest limits
 Passes A and B were run by the builder agent as separate adversarial passes; pass C was a fresh independent agent. Pass D covered the v2 feature set (attacker + completeness) and precedes the independent retest of the final build. None of this can prove there are no bugs. Not tested: very large datasets, real mobile phones, Safari/Firefox, multi-server deployment. See WALKTHROUGH section 9.
