@@ -213,17 +213,39 @@ test('line-item total is capped like a manual amount', async () => {
   assert.equal(ok.status, 201, '1 x 1 crore is exactly at the cap and allowed');
 });
 
-test('tag vocabulary is capped at 100 chain-wide', async () => {
+test('tag cap is per creator: a manager at the cap is blocked, admins and other managers are not', async () => {
+  const m1id = S.db.prepare("SELECT id FROM users WHERE email = 'manager1@retailchain.test'").get().id;
   const now = new Date().toISOString();
-  const ins = S.db.prepare("INSERT INTO tags (name, color, created_at) VALUES (?, 'slate', ?)");
-  const n = S.db.prepare('SELECT COUNT(*) n FROM tags').get().n;
-  for (let i = n; i < 100; i++) ins.run(`Filler Tag ${i}`, now);
-  const r = await m1.post('/api/manager/tags', { name: 'One Too Many' });
-  assert.equal(r.status, 400);
-  assert.match(r.body.error.message, /limit/i);
-  // creating an EXISTING tag name still resolves (idempotent upsert-by-name)
-  const again = await m1.post('/api/manager/tags', { name: 'Filler Tag 50' });
-  assert.equal(again.status, 200, 'existing name returns the row even at the cap');
+  const mine = S.db.prepare('SELECT COUNT(*) n FROM tags WHERE created_by = ?').get(m1id).n;
+  const ins = S.db.prepare("INSERT INTO tags (name, color, created_by, created_at) VALUES (?, 'slate', ?, ?)");
+  for (let i = mine; i < 50; i++) ins.run(`M1 Filler ${i}`, m1id, now);
+  const blocked = await m1.post('/api/manager/tags', { name: 'M1 One Too Many' });
+  assert.equal(blocked.status, 400, 'manager at the per-creator cap is blocked');
+  assert.match(blocked.body.error.message, /limit/i);
+  const adminOk = await admin.post('/api/admin/tags', { name: 'Admin Still Works' });
+  assert.equal(adminOk.status, 201, 'admins are exempt');
+  const m2Ok = await m2.post('/api/manager/tags', { name: 'M2 Unaffected' });
+  assert.equal(m2Ok.status, 201, 'other managers are unaffected');
+  const again = await m1.post('/api/manager/tags', { name: 'M1 Filler 10' });
+  assert.equal(again.status, 200, 'existing name resolves even at the cap');
+});
+
+test('CSV import applies the shared-phone guard as a row error', async () => {
+  const first = await m1.post('/api/manager/customers', { name: 'Import Phone Owner', phone: '9111111111' });
+  assert.equal(first.status, 201);
+  const csv = [
+    'name,email,phone,city',
+    'Import Fresh,fresh.imp@example.com,9222222222,Pune',
+    'Import Clash,clash.imp@example.com,9111111111,Pune',
+    'Import Clash Two,clash2.imp@example.com,9111111111,Pune',
+  ].join('\n');
+  const r = await m1.post('/api/manager/customers/import', { csv_text: csv });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.created, 1, 'only the clean row imports');
+  assert.equal(r.body.errors.length, 2, 'both shared-phone rows are errors');
+  assert.match(r.body.errors[0].message, /Phone already used by Import Phone Owner/);
+  // a repeated phone INSIDE the file is caught too (second occurrence errors)
+  assert.match(r.body.errors[1].message, /Phone already used/);
 });
 
 test('shared phone in one branch: warned with 409, explicit allow_shared_phone confirms', async () => {

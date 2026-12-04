@@ -18,15 +18,20 @@ export function listTags(db, scope) {
 
 // Creating an existing tag name returns the existing row (upsert-by-name), which keeps
 // imports and quick-add flows idempotent.
-const TAG_LIMIT = 100; // the vocabulary is chain-wide and shared; bound it so one manager cannot spray it
+// The vocabulary is chain-wide and shared. A chain-wide cap would let one manager fill it and
+// lock everyone else (including admins) out, so the cap is per creator and admins are exempt.
+const TAG_LIMIT_PER_USER = 50;
 
-export function createTag(db, { name, color }) {
+export function createTag(db, { name, color }, user = null) {
   const existing = db.prepare('SELECT * FROM tags WHERE name = ?').get(name);
   if (existing) return { tag: existing, created: false };
-  if (db.prepare('SELECT COUNT(*) n FROM tags').get().n >= TAG_LIMIT) {
-    throw badRequest(`Tag limit reached (${TAG_LIMIT}). Ask an admin to delete unused tags.`);
+  if (user && user.role !== 'admin') {
+    const mine = db.prepare('SELECT COUNT(*) n FROM tags WHERE created_by = ?').get(user.id).n;
+    if (mine >= TAG_LIMIT_PER_USER) {
+      throw badRequest(`You have reached the tag limit (${TAG_LIMIT_PER_USER}). Ask an admin to delete unused tags.`);
+    }
   }
-  const r = db.prepare('INSERT INTO tags (name, color, created_at) VALUES (?,?,?)').run(name, color ?? 'slate', nowIso());
+  const r = db.prepare('INSERT INTO tags (name, color, created_by, created_at) VALUES (?,?,?,?)').run(name, color ?? 'slate', user?.id ?? null, nowIso());
   return { tag: db.prepare('SELECT * FROM tags WHERE id = ?').get(Number(r.lastInsertRowid)), created: true };
 }
 

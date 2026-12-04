@@ -162,6 +162,7 @@ CREATE TABLE IF NOT EXISTS tags (
   id         INTEGER PRIMARY KEY,
   name       TEXT NOT NULL UNIQUE COLLATE NOCASE CHECK (length(name) BETWEEN 1 AND 40),
   color      TEXT NOT NULL DEFAULT 'slate',
+  created_by INTEGER REFERENCES users(id),
   created_at TEXT NOT NULL
 );
 
@@ -206,6 +207,10 @@ export function openDb(file) {
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
   db.exec(SCHEMA);
+  // Migrations for databases created before a column existed.
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('tags') WHERE name = 'created_by'").get()) {
+    db.exec('ALTER TABLE tags ADD COLUMN created_by INTEGER REFERENCES users(id)');
+  }
   return db;
 }
 

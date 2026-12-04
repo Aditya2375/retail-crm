@@ -327,3 +327,5 @@ td.actions { white-space: nowrap; text-align: right; } td.actions .btn { margin-
 
 .warn-box { border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); background: var(--amber-soft); color: var(--ink); border-radius: 10px; padding: 10px 14px; font-size: .9rem; margin: 4px 0 12px; }
 .warn-box .warn-actions { margin-top: 8px; }
+
+.notice { border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2); border-radius: 10px; padding: 9px 14px; font-size: .88rem; margin-bottom: 12px; }

@@ -265,7 +265,7 @@ export function sharedRouter(db, { isAdmin, scopeOf }) {
   r.get('/tags', (req, res) => res.json({ data: tags.listTags(db, scopeOf(req)) }));
   r.post('/tags', (req, res) => {
     const b = v.parse(z.strictObject({ name: v.requiredText(1, 40), color: v.tagColor.optional() }), req.body);
-    const { tag, created } = tags.createTag(db, b);
+    const { tag, created } = tags.createTag(db, b, req.user);
     if (created) audit(db, req, 'tag.created', 'tag', tag.id, { name: tag.name });
     res.status(created ? 201 : 200).json(tag);
   });

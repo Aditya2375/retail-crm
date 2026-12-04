@@ -54,7 +54,7 @@ Each line of the brief, where it lives, and the test or check that proves it.
 | Loyalty tiers and lifetime value | `loyalty.js` tier SQL on lifetime spend; badges on list and customer page; tier filter; tier distribution report | features.test tiers |
 | Customer segments (tags) | `tags`, `customer_tags` tables; tag vocabulary, per-customer editor, tag filter, per-branch usage counts | features.test tags; scope test |
 | Bulk actions | `POST /api/*/customers/bulk` (activate, deactivate, add_tag), checkbox selection bar | features.test bulk; cross-branch id rejected |
-| CSV import | `POST /api/*/customers/import`, per-row zod validation with line-number errors, upsert by email, branch forced for managers | features.test import |
+| CSV import | `POST /api/*/customers/import`, per-row zod validation with line-number errors, duplicate email and shared phone rejected as row errors, branch forced for managers | features.test import |
 | CSV export | Existing export, formula-injection guard, UTF-8 BOM | customers.test export |
 | Product catalogue | `products` table; admin CRUD; managers see active only; search by name/SKU/category | features.test products; rbac.test admin routes |
 | Line-item purchases | `purchase_items` with name/price snapshots; server prices items and computes totals; either items or manual amount, never both | features.test purchases |

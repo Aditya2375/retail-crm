@@ -300,24 +300,32 @@ export function parseCsv(text) {
 const IMPORT_COLS = ['name', 'email', 'phone', 'city', 'address', 'notes'];
 
 // Import customer rows (already validated by the route schema) into ONE branch, collecting
-// per-row errors instead of aborting the file. Duplicate emails become error rows.
+// per-row errors instead of aborting the file. Duplicate emails become error rows, and the
+// shared-phone guard applies exactly like the single-customer form: importing cannot smuggle
+// in a duplicate phone that the UI would make you confirm.
 export function importCustomers(db, scope, user, branchId, rows) {
   const branch = db.prepare('SELECT id, status FROM branches WHERE id = ?').get(branchId);
   if (!branch) throw badRequest('Unknown branch', { branch_id: 'Unknown branch' });
   if (branch.status !== 'active') throw badRequest('Branch is inactive', { branch_id: 'Branch is inactive' });
   const results = { created: 0, errors: [] };
+  const phoneTaken = db.prepare('SELECT name FROM customers WHERE branch_id = ? AND phone = ? LIMIT 1');
   const ins = db.prepare(
     `INSERT INTO customers (branch_id, name, email, phone, address, city, notes, status, registered_at, created_by, created_at, updated_at)
      VALUES (?,?,?,?,?,?,?,'active',?,?,?,?)`,
   );
   rows.forEach((row, i) => {
     try {
+      if (row.phone) {
+        const clash = phoneTaken.get(branchId, row.phone);
+        if (clash) throw new Error(`Phone already used by ${clash.name} in this branch`);
+      }
       const now = nowIso();
       ins.run(branchId, row.name, row.email ?? null, row.phone ?? null, row.address ?? null, row.city ?? null, row.notes ?? null,
         row.registered_at ?? now, user.id, now, now);
       results.created++;
     } catch (e) {
-      results.errors.push({ row: i + 1, name: row.name, message: String(e.message).includes('UNIQUE') ? 'Duplicate email in this branch' : 'Could not import this row' });
+      const msg = String(e.message);
+      results.errors.push({ row: i + 1, name: row.name, message: msg.includes('UNIQUE') ? 'Duplicate email in this branch' : msg.startsWith('Phone already used') ? msg : 'Could not import this row' });
     }
   });
   return results;

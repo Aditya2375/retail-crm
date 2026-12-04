@@ -108,6 +108,9 @@ export default function Followups({ portal }) {
         <label className="check"><input type="checkbox" checked={f.mine} onChange={(e) => set('mine', e.target.checked)} /> Assigned to me</label>
       </div>
       <ErrorBox error={error} retry={reload} />
+      {view === 'board' && data && data.total > data.data.length && (
+        <div className="notice" role="status">Showing the first {data.data.length} of {data.total} follow-ups. Narrow with the filters above, or switch to the table view to page through everything.</div>
+      )}
       {view === 'board' && <Board data={data} admin={admin} onEdit={setEdit} onMove={move} loading={loading && !data} />}
       {view === 'table' && <div className="card flush">
         <div className="table-wrap"><table className={loading ? 'dim' : ''}>
