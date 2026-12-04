@@ -20,7 +20,7 @@ export default function Notifications({ portal }) {
     <span ref={ref} className="rel">
       <button className="icon-btn" aria-label={`Notifications${urgent ? `, ${urgent} need attention` : ''}`} aria-expanded={open}
         onClick={() => { setOpen(!open); if (!open) load(); }}>
-        🔔{urgent > 0 && <span className="bell-badge">{urgent > 99 ? '99+' : urgent}</span>}
+        <svg className="bell-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>{urgent > 0 && <span className="bell-badge">{urgent > 99 ? '99+' : urgent}</span>}
       </button>
       {open && (
         <div className="notif-pop" role="menu">
