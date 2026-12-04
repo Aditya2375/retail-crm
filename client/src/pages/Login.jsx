@@ -38,8 +38,8 @@ export default function Login({ portal }) {
         {demo.length > 0 && (
           <div className="demo-box">
             <span className="nba-label">Demo accounts (synthetic data)</span>
-            <div className="demo-chips">{demo.map((a) => <button type="button" key={a.email} className="chip-btn" onClick={() => { setEmail(a.email); setPassword(a.password); }} title={a.email}>{a.branch || 'Chain admin'}</button>)}</div>
-            <span className="muted small">Pick one to fill the form, then press Sign in.</span>
+            <div className="demo-chips">{demo.map((a) => <button type="button" key={a.email} className="chip-btn" onClick={() => { setEmail(a.email); setPassword(a.password); }} title={a.email}>{a.role === 'admin' ? 'Admin' : `Manager`}{a.branch ? `, ${a.branch}` : ''}</button>)}</div>
+            <span className="muted small">Choosing one only fills the email and password above. Press Sign in to continue.</span>
           </div>
         )}
         <p className="muted small"><Link to={portal === 'admin' ? '/manager/login' : '/admin/login'}>{portal === 'admin' ? 'Branch manager? Sign in here' : 'Administrator? Sign in here'}</Link></p>

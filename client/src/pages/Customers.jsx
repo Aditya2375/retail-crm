@@ -147,6 +147,7 @@ export default function Customers({ portal }) {
   };
   const toggleOne = (id) => { const next = new Set(selected); next.has(id) ? next.delete(id) : next.add(id); setSelected(next); };
   const bulk = async (action, tagId) => {
+    if (action === 'winback' && selected.size > 10 && !window.confirm(`Create win-back follow-ups for up to ${selected.size} selected customers? Only those who are at risk or lost, and have none queued, will get one.`)) return;
     try {
       const r = await api(`/api/${portal}/customers/bulk`, { method: 'POST', body: { ids: [...selected], action, tag_id: tagId } });
       toast(action === 'winback' ? (r.updated ? `${r.updated} win-back follow-up(s) created, due in 2 days${r.skipped ? `. ${r.skipped} skipped (not at risk or lost, inactive, or already queued)` : ''}` : 'Nothing created: none of the selected are at risk or lost, or they are inactive or already queued') : `${r.matched} customer(s) updated`); setSelected(new Set()); reload(); tags.reload();

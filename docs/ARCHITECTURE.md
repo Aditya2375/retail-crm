@@ -36,3 +36,6 @@ Customers are grouped by registration month (business timezone, last 6 months). 
 - zod: one schema is the validation, the error messages and the strip of unknown fields.
 - scrypt: memory-hard password hashing from Node's standard library, no native dependency.
 - React + Vite, plain CSS with variables: small bundle, a strict CSP (`style-src 'self'`, so no inline styles anywhere) and a hand-made look.
+
+## Demo login hints (intentional, demo-only)
+`GET /api/auth/demo-accounts` is public by design so a reviewer can sign in with one click on the hosted demo. It returns an empty list unless `DEMO_LOGIN_HINTS=true`. When on, it lists only the synthetic `@retailchain.test` accounts that are active and still have their seeded password (checked against the stored hash, cached per hash), so changing a password removes the account from the list. The data is synthetic. Never set it on a real installation. Test: `server/test/health.test.js`.

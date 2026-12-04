@@ -145,14 +145,25 @@ test('win-back skips healthy customers and the audit log records created, not ju
   assert.equal(meta.matched, ids.length);
 });
 
-test('demo accounts are listed only when SEED_DEMO=true', async () => {
-  const before = process.env.SEED_DEMO;
-  delete process.env.SEED_DEMO;
-  assert.deepEqual((await fetch(`${S.base}/api/auth/demo-accounts`).then((r) => r.json())).accounts, []);
-  process.env.SEED_DEMO = 'true';
-  const r = await fetch(`${S.base}/api/auth/demo-accounts`).then((x) => x.json());
-  if (before === undefined) delete process.env.SEED_DEMO; else process.env.SEED_DEMO = before;
-  assert.equal(r.accounts.filter((a) => a.role === 'manager').length, 5);
-  assert.equal(r.accounts.filter((a) => a.role === 'admin').length, 1);
-  assert.ok(r.accounts.every((a) => a.email.endsWith('@retailchain.test')));
+test('demo accounts are listed only with DEMO_LOGIN_HINTS=true, and only while the password is still the seeded one', async () => {
+  const before = { h: process.env.DEMO_LOGIN_HINTS, s: process.env.SEED_DEMO };
+  const get = async () => (await fetch(`${S.base}/api/auth/demo-accounts`).then((r) => r.json())).accounts;
+  try {
+    delete process.env.DEMO_LOGIN_HINTS; process.env.SEED_DEMO = 'true';
+    assert.deepEqual(await get(), [], 'SEED_DEMO alone exposes nothing');
+    process.env.DEMO_LOGIN_HINTS = 'true';
+    const list = await get();
+    assert.equal(list.filter((a) => a.role === 'manager').length, 5);
+    assert.equal(list.filter((a) => a.role === 'admin').length, 1);
+    assert.ok(list.every((a) => a.email.endsWith('@retailchain.test')));
+    // change manager5's password: that account must vanish from the list
+    const m = await managerClient(S.base, 5);
+    const ch = await m.post('/api/auth/change-password', { current_password: 'Manager#Demo2026', new_password: 'Changed#Pass2026x' });
+    assert.equal(ch.status, 200);
+    const after = await get();
+    assert.equal(after.some((a) => a.email === 'manager5@retailchain.test'), false);
+    assert.equal(after.length, list.length - 1);
+  } finally {
+    for (const [k, v] of [['DEMO_LOGIN_HINTS', before.h], ['SEED_DEMO', before.s]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
 });

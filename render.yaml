@@ -13,3 +13,5 @@ services:
         value: "true"
       - key: DB_FILE
         value: /tmp/crm.db
+      - key: DEMO_LOGIN_HINTS  # demo only: shows one-click synthetic demo logins on the sign-in page
+        value: "true"

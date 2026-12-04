@@ -80,13 +80,22 @@ export function authRouter(db, config) {
   r.post('/admin/login', login('admin'));
   r.post('/manager/login', login('manager'));
 
-  // Demo hosting only (SEED_DEMO=true): list the synthetic logins so a visitor can try each role.
-  // On a real installation this returns an empty list and no credential is ever exposed.
-  r.get('/demo-accounts', (_req, res) => {
-    if (process.env.SEED_DEMO !== 'true') return res.json({ accounts: [] });
-    const rows = db.prepare(`SELECT u.role, u.email, b.name AS branch FROM users u LEFT JOIN branches b ON b.id = u.branch_id
-                             WHERE u.email LIKE '%@retailchain.test' ORDER BY u.role, u.id`).all();
-    res.json({ accounts: rows.map((u) => ({ role: u.role, email: u.email, branch: u.branch, password: u.role === 'admin' ? DEMO.admin.password : DEMO.managerPassword })) });
+  // INTENTIONAL, DEMO-ONLY FEATURE. When DEMO_LOGIN_HINTS=true (its own switch, separate from SEED_DEMO) the
+  // sign-in page can offer one-click chips for the synthetic demo accounts. An account is listed only while
+  // it still has its seeded password, so a changed password disappears from the list. Off by default: a real
+  // installation returns an empty list and exposes nothing.
+  const seededOk = new Map(); // password_hash -> still the seeded password? (a changed password is a new hash)
+  r.get('/demo-accounts', async (_req, res) => {
+    if (process.env.DEMO_LOGIN_HINTS !== 'true') return res.json({ accounts: [] });
+    const rows = db.prepare(`SELECT u.role, u.email, u.password_hash, u.active, b.name AS branch FROM users u LEFT JOIN branches b ON b.id = u.branch_id
+                             WHERE u.email LIKE '%@retailchain.test' AND u.active = 1 ORDER BY u.role, u.id`).all();
+    const accounts = [];
+    for (const u of rows) {
+      const pw = u.role === 'admin' ? DEMO.admin.password : DEMO.managerPassword;
+      if (!seededOk.has(u.password_hash)) seededOk.set(u.password_hash, await verifyPassword(pw, u.password_hash));
+      if (seededOk.get(u.password_hash)) accounts.push({ role: u.role, email: u.email, branch: u.branch, password: pw });
+    }
+    res.json({ accounts });
   });
 
   r.get('/me', auth, (req, res) => res.json(publicUser(req.user, req.session.csrf)));

@@ -19,7 +19,7 @@ npm run seed             # DEMO data: 5 branches, 359 customers, ~1100 purchases
 npm start                # http://localhost:4000  (serves API + UI)
 ```
 
-On the hosted demo (`SEED_DEMO=true`) the sign-in page also shows one-click demo account chips; on a real installation that list is always empty.
+On the hosted demo only, the sign-in page also shows one-click chips that fill in these synthetic logins. This is an intentional demo-only feature behind its own switch, `DEMO_LOGIN_HINTS=true` (separate from `SEED_DEMO`). It is off by default, an account is listed only while it still has its seeded password, and a real installation exposes nothing.
 
 Demo logins (seed data only):
 
@@ -44,7 +44,7 @@ Tests: `npm test` (81 API tests: relationship health rules and win-back, cohorts
 
 ## Environment variables
 
-`PORT` (4000), `DB_FILE` (./data/crm.db), `NODE_ENV=production` (turns on Secure cookies), `SESSION_IDLE_MIN` (30), `SESSION_ABSOLUTE_HOURS` (8), `ALLOWED_ORIGINS` (extra browser origins), `TRUST_PROXY=true` (behind a reverse proxy, so rate limits see real IPs), `COOKIE_SECURE`, `SCRYPT_N`.
+`PORT` (4000), `DB_FILE` (./data/crm.db), `NODE_ENV=production` (turns on Secure cookies), `DEMO_LOGIN_HINTS` (demo hosting only, off by default), `SESSION_IDLE_MIN` (30), `SESSION_ABSOLUTE_HOURS` (8), `ALLOWED_ORIGINS` (extra browser origins), `TRUST_PROXY=true` (behind a reverse proxy, so rate limits see real IPs), `COOKIE_SECURE`, `SCRYPT_N`.
 
 Behind HTTPS in production set `NODE_ENV=production` and `TRUST_PROXY=true`.
 
