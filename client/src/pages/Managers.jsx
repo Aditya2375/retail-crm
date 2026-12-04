@@ -66,7 +66,7 @@ export default function Managers() {
       <div className="page-head"><h1>Managers</h1><button className="btn primary" onClick={() => setDlg('new')}>+ New manager</button></div>
       <ErrorBox error={error} retry={reload} />
       <div className="card flush">
-        <div className="table-wrap"><table>
+        <div className="table-wrap" tabIndex={0}><table>
           <thead><tr><th>Name</th><th>Branch</th><th>Last sign-in</th><th>Status</th><th /></tr></thead>
           <tbody>{data?.data.map((m) => (
             <tr key={m.id}><td><b>{m.name}</b><div className="muted small">{m.email}</div></td>

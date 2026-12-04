@@ -87,7 +87,7 @@ export default function Analytics({ portal, mode }) {
         <section className="card">
           <h2>Branch performance</h2>
           {perf.data ? (
-            <div className="table-wrap"><table>
+            <div className="table-wrap" tabIndex={0}><table>
               <thead><tr><th>#</th><th>Branch</th><th className="r">Revenue</th><th className="r">vs prev.</th><th className="r">Share</th><th className="r">Orders</th><th className="r">Avg order</th><th className="r">New cust.</th><th className="r">Customers</th><th className="r">Open f/u</th><th className="r">Overdue</th></tr></thead>
               <tbody>{perf.data.data.map((b) => (
                 <tr key={b.id}><td>{b.rank}</td><td><b>{b.name}</b><div className="muted small">{b.code} · {b.city}{b.status === 'inactive' && ' · inactive'}</div></td>
@@ -104,7 +104,7 @@ export default function Analytics({ portal, mode }) {
       <div className="grid-2">
         <section className="card"><h2>Loyalty tiers</h2>
           {tiers.data ? (tiers.data.data.length ? (
-            <div className="table-wrap"><table>
+            <div className="table-wrap" tabIndex={0}><table>
               <thead><tr><th>Tier</th><th className="r">Customers</th><th className="r">Lifetime value</th><th className="r">Avg LTV</th></tr></thead>
               <tbody>{tiers.data.data.map((t) => (
                 <tr key={t.tier}><td><TierBadge tier={t.tier} /></td><td className="r">{num(t.customers)}</td>
@@ -116,7 +116,7 @@ export default function Analytics({ portal, mode }) {
         </section>
         <section className="card"><h2>Top products</h2>
           {topProds.data ? (topProds.data.data.length ? (
-            <div className="table-wrap"><table>
+            <div className="table-wrap" tabIndex={0}><table>
               <thead><tr><th>Product</th><th className="r">Units</th><th className="r">Orders</th><th className="r">Revenue</th></tr></thead>
               <tbody>{topProds.data.data.map((p, i) => (
                 <tr key={p.product_id ?? p.name}><td>{i + 1}. {p.name}</td><td className="r">{num(p.units)}</td><td className="r">{num(p.orders)}</td><td className="r">{money(p.revenue_cents)}</td></tr>))}</tbody>
@@ -128,13 +128,13 @@ export default function Analytics({ portal, mode }) {
       <div className="grid-2">
         <section className="card"><h2>Top customers</h2>
           {top.data ? (top.data.data.length ? (
-            <div className="table-wrap"><table><thead><tr><th>Customer</th>{admin && <th>Branch</th>}<th className="r">Orders</th><th className="r">Revenue</th></tr></thead>
+            <div className="table-wrap" tabIndex={0}><table><thead><tr><th>Customer</th>{admin && <th>Branch</th>}<th className="r">Orders</th><th className="r">Revenue</th></tr></thead>
               <tbody>{top.data.data.map((c) => <tr key={c.id}><td><Link to={`/${portal}/customers/${c.id}`}>{c.name}</Link></td>{admin && <td>{c.branch_name}</td>}<td className="r">{num(c.orders)}</td><td className="r">{money(c.revenue_cents)}</td></tr>)}</tbody></table></div>
           ) : <Empty>No purchases in this period.</Empty>) : <Spinner />}
         </section>
         <section className="card"><h2>Payment methods</h2>
           {mix.data ? (mix.data.data.length ? (
-            <div className="table-wrap"><table><thead><tr><th>Method</th><th className="r">Orders</th><th className="r">Revenue</th></tr></thead>
+            <div className="table-wrap" tabIndex={0}><table><thead><tr><th>Method</th><th className="r">Orders</th><th className="r">Revenue</th></tr></thead>
               <tbody>{mix.data.data.map((m) => <tr key={m.payment_method}><td>{m.payment_method === 'upi' ? 'UPI' : label(m.payment_method)}</td><td className="r">{num(m.orders)}</td><td className="r">{money(m.revenue_cents)}</td></tr>)}</tbody></table></div>
           ) : <Empty>No purchases in this period.</Empty>) : <Spinner />}
         </section>

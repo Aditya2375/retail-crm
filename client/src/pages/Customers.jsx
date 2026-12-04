@@ -92,7 +92,7 @@ function ImportModal({ portal, branches, onClose, onDone }) {
         <div>
           <div className="info-box"><b>{result.created}</b> of {result.total} rows imported.{result.errors.length > 0 && ` ${result.errors.length} row(s) skipped.`}</div>
           {result.errors.length > 0 && (
-            <div className="table-wrap"><table><thead><tr><th>Row</th><th>Name</th><th>Problem</th></tr></thead>
+            <div className="table-wrap" tabIndex={0}><table><thead><tr><th>Row</th><th>Name</th><th>Problem</th></tr></thead>
               <tbody>{result.errors.map((e, i) => <tr key={i}><td>{e.row}</td><td>{e.name || '-'}</td><td>{e.message}</td></tr>)}</tbody></table></div>
           )}
           <div className="modal-actions"><button className="btn primary" onClick={onClose}>Done</button></div>
@@ -185,7 +185,7 @@ export default function Customers({ portal }) {
         </div>
       )}
       <div className="card flush">
-        <div className="table-wrap"><table className={loading ? 'dim' : ''}>
+        <div className="table-wrap" tabIndex={0}><table className={loading ? 'dim' : ''}>
           <thead><tr>
             <th><input type="checkbox" aria-label="Select all on page" checked={allSelected} onChange={toggleAll} /></th>
             {COLS.map(([k, t]) => <th key={k} className={['purchase_count', 'total_spent'].includes(k) ? 'r' : ''}><button className="th-btn" onClick={() => toggle(k)} aria-label={`Sort by ${t}`}>{t}{sort.sort === k ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</button></th>)}
@@ -199,7 +199,7 @@ export default function Customers({ portal }) {
               {admin && <td>{c.branch_name}</td>}<td><TagPills tags={c.tags} /></td><td><Badge value={c.status} /></td>
             </tr>))}</tbody>
         </table></div>
-        {!data && loading && <div className="table-wrap"><table><tbody>{Array.from({ length: 8 }, (_, i) => (
+        {!data && loading && <div className="table-wrap" tabIndex={0}><table><tbody>{Array.from({ length: 8 }, (_, i) => (
           <tr key={i}><td colSpan={10}><div className="skel-row skel" /></td></tr>))}</tbody></table></div>}
         {data && data.data.length === 0 && <Empty>{hasFilter ? 'No customers match these filters.' : 'No customers yet. Add the first one or import a CSV.'}</Empty>}
         <Pager data={data} onPage={setPage} />

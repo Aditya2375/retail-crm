@@ -13,7 +13,7 @@ export default function Audit() {
       <p className="muted">Every sign-in, lockout, branch/manager change and customer export is recorded here.</p>
       <ErrorBox error={error} retry={reload} />
       <div className="card flush">
-        <div className="table-wrap"><table>
+        <div className="table-wrap" tabIndex={0}><table>
           <thead><tr><th>When</th><th>User</th><th>Action</th><th>Target</th><th>Details</th><th>IP</th></tr></thead>
           <tbody>{data?.data.map((a) => <tr key={a.id}><td>{dateTime(a.at)}</td><td>{a.user_email || 'anonymous'}</td><td><code>{a.action}</code></td><td>{a.entity ? `${a.entity} #${a.entity_id ?? ''}` : '-'}</td><td className="small muted">{a.detail || ''}</td><td className="small">{a.ip}</td></tr>)}</tbody>
         </table></div>

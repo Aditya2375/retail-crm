@@ -224,7 +224,7 @@ function Tab({ base, kind, reloadKey, renderRow, head }) {
       <ErrorBox error={error} retry={reload} />
       {!data && loading && <Spinner />}
       {data && (data.data.length === 0 ? <Empty>Nothing recorded yet.</Empty> : (
-        <div className="table-wrap"><table><thead><tr>{head.map((h) => <th key={h} className={h === 'Amount' ? 'r' : ''}>{h}</th>)}</tr></thead><tbody>{data.data.map(renderRow)}</tbody></table></div>
+        <div className="table-wrap" tabIndex={0}><table><thead><tr>{head.map((h) => <th key={h} className={h === 'Amount' ? 'r' : ''}>{h}</th>)}</tr></thead><tbody>{data.data.map(renderRow)}</tbody></table></div>
       ))}
       <Pager data={data} onPage={setPage} />
     </div>
@@ -262,8 +262,8 @@ export default function CustomerDetail({ portal }) {
       </div>
       {(c.address || c.notes) && <div className="card"><div className="kv">{c.address && <><span>Address</span><p>{c.address}</p></>}{c.notes && <><span>Notes</span><p className="pre">{c.notes}</p></>}</div></div>}
       <div className="card flush">
-        <div className="tabs" role="tablist">
-          {[['purchases', 'Purchases'], ['interactions', 'Interactions'], ['followups', 'Follow-ups & inquiries'], ['timeline', 'Timeline']].map(([key, t]) => <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{t}</button>)}
+        <div className="tabs">
+          <div className="tablist" role="tablist">{[['purchases', 'Purchases'], ['interactions', 'Interactions'], ['followups', 'Follow-ups & inquiries'], ['timeline', 'Timeline']].map(([key, t]) => <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{t}</button>)}</div>
           <span className="spacer" />
           {c.status !== 'active' && <span className="muted small">Inactive customer: new activity is blocked until reactivated.</span>}
           {tab !== 'timeline' && <button className="btn small primary" disabled={c.status !== 'active'} title={c.status !== 'active' ? 'Reactivate the customer to record new activity' : undefined} onClick={() => setDlg(tab)}>+ {tab === 'purchases' ? 'Purchase' : tab === 'interactions' ? 'Interaction' : 'Follow-up'}</button>}

@@ -6,7 +6,7 @@
 :root {
   --paper: #f6f4ef; --card: #fffdf9; --card-2: #fbf9f4; --ink: #201d17; --muted: #6f6959; --line: #e4dfd2;
   --accent: #0e5c4a; --accent-strong: #0a4638; --accent-soft: #e3efe9; --accent-ink: #0e5c4a; --accent-2: #b3581d;
-  --amber: #b4560b; --amber-soft: #f9ecdc; --warn: #b4560b; --danger: #a83a2a; --danger-soft: #f8e4e0; --ok: #2c6e49;
+  --bronze: #7a4d27; --amber: #964808; --amber-soft: #f9ecdc; --warn: #964808; --danger: #a83a2a; --danger-soft: #f8e4e0; --ok: #2c6e49;
   --surface: #fffdf9; --surface-2: #fbf9f4; --ink-2: #6f6959; --ink-3: #8a8371;
   --nav: #1e1c16; --nav-ink: #cdc7b8; --nav-line: #35321f;
   --violet: #6d4fa3; --blue: #2f5d8a; --teal: #0f766e; --pink: #b0437a; --red: #a83a2a; --green: #2c6e49; --slate: #5b6472;
@@ -20,7 +20,7 @@
 [data-theme="dark"] {
   --paper: #171512; --card: #211e19; --card-2: #27231d; --ink: #ece7da; --muted: #a29a86; --line: #383329;
   --accent: #4cc2a0; --accent-strong: #6fd4b6; --accent-soft: #22362f; --accent-ink: #8ad8bd; --accent-2: #e0a458;
-  --amber: #e09543; --amber-soft: #3a2d1c; --warn: #e09543; --danger: #e07a63; --danger-soft: #3d241f; --ok: #6fbf8f;
+  --bronze: #d9a16b; --amber: #e09543; --amber-soft: #3a2d1c; --warn: #e09543; --danger: #e07a63; --danger-soft: #3d241f; --ok: #6fbf8f;
   --surface: #211e19; --surface-2: #27231d; --ink-2: #a29a86; --ink-3: #7c7666;
   --nav: #12100d; --nav-ink: #b3ac99; --nav-line: #2c2820;
   --violet: #b39ddb; --blue: #82b4e0; --teal: #5bc0b5; --pink: #e08ab8; --red: #e07a63; --green: #6fbf8f; --slate: #9aa3b2;
@@ -85,7 +85,7 @@ textarea { resize: vertical; }
 .sidebar nav a:hover { background: rgba(205,199,184,.1); text-decoration: none; color: #efe9da; }
 .sidebar nav a.active { background: var(--accent); color: #f4fbf7; font-weight: 600; }
 [data-theme="dark"] .sidebar nav a.active { color: #0d1f19; }
-.sidebar nav a .kbd-hint { margin-left: auto; font: .68rem var(--mono); opacity: .5; }
+.sidebar nav a .kbd-hint { margin-left: auto; font: .68rem var(--mono); opacity: .85; }
 .sidebar-foot { padding: 14px; border-top: 1px solid var(--nav-line); display: flex; flex-direction: column; gap: 9px; }
 .who { display: flex; flex-direction: column; font-size: .85rem; color: #f3efe4; word-break: break-all; } .who span { color: var(--nav-ink); font-size: .78rem; }
 .branch-chip { margin-top: 5px; background: rgba(205,199,184,.16); padding: 3px 9px; border-radius: 6px; align-self: flex-start; }
@@ -157,7 +157,7 @@ td.actions { white-space: nowrap; text-align: right; } td.actions .btn { margin-
 .badge.platinum { background: color-mix(in srgb, var(--slate) 16%, transparent); color: var(--slate); border-color: color-mix(in srgb, var(--slate) 30%, transparent); }
 .badge.gold { background: var(--amber-soft); color: var(--amber); border-color: color-mix(in srgb, var(--amber) 30%, transparent); }
 .badge.silver { background: var(--card-2); color: var(--muted); }
-.badge.bronze { background: color-mix(in srgb, #9c6b3f 14%, transparent); color: #9c6b3f; border-color: color-mix(in srgb, #9c6b3f 28%, transparent); }
+.badge.bronze { background: color-mix(in srgb, var(--bronze) 14%, transparent); color: var(--bronze); border-color: color-mix(in srgb, var(--bronze) 28%, transparent); }
 .tag { display: inline-flex; align-items: center; gap: 5px; padding: 1px 9px; border-radius: 99px; font-size: .72rem; font-weight: 600; border: 1px solid; margin: 1px 3px 1px 0; }
 .tag .tag-x { all: unset; cursor: pointer; font-size: .85rem; line-height: 1; opacity: .6; } .tag .tag-x:hover { opacity: 1; }
 .tag.red { color: var(--red); border-color: color-mix(in srgb, var(--red) 30%, transparent); background: color-mix(in srgb, var(--red) 9%, transparent); }
@@ -340,3 +340,7 @@ td.actions { white-space: nowrap; text-align: right; } td.actions .btn { margin-
   .kboard { grid-template-columns: repeat(3, minmax(250px, 82%)); overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; -webkit-overflow-scrolling: touch; }
   .kboard > * { scroll-snap-align: start; }
 }
+
+.tablist { display: contents; }
+.table-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+[data-theme="dark"] .bell-badge, [data-theme="dark"] .seg-toggle button.active { color: #0d1f19; }
