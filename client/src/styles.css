@@ -402,3 +402,6 @@ td.actions { max-width: none; } td.actions, td .badge, td .btn { overflow-wrap: 
   }
   .table-wrap table td, .table-wrap table th { background-color: transparent; }
 }
+
+/* links inside running text are underlined so they never rely on colour alone */
+p a { text-decoration: underline; text-underline-offset: 2px; }
