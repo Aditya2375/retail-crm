@@ -41,5 +41,18 @@ Method: a fresh reviewer agent with no knowledge of the fixes above ran roughly 
 
 Also hardened: Content-Security-Policy no longer allows inline styles.
 
+## Pass D: v2 feature round (attacker + completeness on every new feature)
+Method: every new service and route re-read for scope enforcement (search, notifications, tags, timeline, invoice, bulk, import, products, targets, tiers, top-products); 11 new automated tests plus the extended RBAC matrix over the new admin routes; full browser run over the new flows (catalogue purchase, invoice, tags editor, timeline, kanban, dark mode).
+
+Probed and held: cross-branch customer ids inside bulk-action id lists (404, nothing changed); branch field inside a manager's CSV import ignored (rows land in the manager's branch); tag usage counts leak no cross-branch information (counts scoped); client-sent prices ignored for line items (server prices from the catalogue); inactive or unknown products refused; unknown tag ids refused on assign and bulk; search wildcards escaped; notification and search queries branch-scoped; products list shows managers active products only; invoice endpoint 404 for foreign customers.
+
+Found and fixed by this round:
+1. Product PATCH ignored a price change (API field was not mapped to the cents column). Fixed, with a test.
+2. Customer list validation silently stripped the new tier and tag filter params. Fixed, with a test.
+3. Notification query bound parameters in the wrong order (SQLite binds ? positionally; SELECT-list placeholders precede WHERE placeholders). Wrong scope would have been a loud failure; caught and fixed, with a comment and a test.
+4. Monthly target progress bar received the wrong props and rendered empty. Fixed.
+5. Invoice total row had no spacing; print view did not hide the modal chrome. Fixed.
+6. Customers table showed a bare spinner on first load; now skeleton rows.
+
 ## Honest limits
-Passes A and B were run by the builder agent as separate adversarial passes; pass C was a fresh independent agent. None of this can prove there are no bugs. Not tested: very large datasets, real mobile phones, Safari/Firefox, multi-server deployment. See WALKTHROUGH section 9.
+Passes A and B were run by the builder agent as separate adversarial passes; pass C was a fresh independent agent. Pass D covered the v2 feature set (attacker + completeness) and precedes the independent retest of the final build. None of this can prove there are no bugs. Not tested: very large datasets, real mobile phones, Safari/Firefox, multi-server deployment. See WALKTHROUGH section 9.

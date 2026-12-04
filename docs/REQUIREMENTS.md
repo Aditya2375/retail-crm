@@ -47,3 +47,24 @@ Each line of the brief, where it lives, and the test or check that proves it.
 | Database design and validation | Foreign keys, CHECK constraints, unique keys, composite FKs; zod validation on all input; money in integer cents |
 | Secure data access, branch isolation | scope helper + composite FKs + 404-not-403 on foreign ids |
 | Responsive desktop and tablet | Sidebar becomes a drawer under 960px; tables scroll; 40px touch targets; checked at 1366px and 820px (docs/screens) |
+
+## 6. Beyond the brief (v2)
+| Feature | Implementation | Proof |
+|---|---|---|
+| Loyalty tiers and lifetime value | `loyalty.js` tier SQL on lifetime spend; badges on list and customer page; tier filter; tier distribution report | features.test tiers |
+| Customer segments (tags) | `tags`, `customer_tags` tables; tag vocabulary, per-customer editor, tag filter, per-branch usage counts | features.test tags; scope test |
+| Bulk actions | `POST /api/*/customers/bulk` (activate, deactivate, add_tag), checkbox selection bar | features.test bulk; cross-branch id rejected |
+| CSV import | `POST /api/*/customers/import`, per-row zod validation with line-number errors, upsert by email, branch forced for managers | features.test import |
+| CSV export | Existing export, formula-injection guard, UTF-8 BOM | customers.test export |
+| Product catalogue | `products` table; admin CRUD; managers see active only; search by name/SKU/category | features.test products; rbac.test admin routes |
+| Line-item purchases | `purchase_items` with name/price snapshots; server prices items and computes totals; either items or manual amount, never both | features.test purchases |
+| Printable invoices | `GET /customers/:id/purchases/:pid` invoice data; print stylesheet (screen chrome hidden) | features.test invoice; e2e screenshot |
+| Customer timeline | `GET /customers/:id/timeline` merged dated feed of purchases, interactions, follow-ups | features.test timeline |
+| Global search | `GET /api/*/search` across customers, open follow-ups, products; Ctrl+K palette | features.test search scoping |
+| Notification centre | `GET /api/*/notifications` overdue/due-today counts and list; bell with badge, 60s polling | features.test notifications |
+| Follow-up kanban | Board view, 3 status columns, HTML5 drag and drop PATCHing status | e2e browser run |
+| Branch targets | `branch_targets` upsert per branch+month; admin sets; progress on dashboards and branch table | features.test targets |
+| Drill-down charts | Click a bar to zoom into that day or month (SVG bar click narrows the range) | e2e browser run |
+| Dark mode | `[data-theme]` CSS variables, toggle, localStorage, OS default | docs/screens dark shots |
+| Keyboard shortcuts | mod+K, `/`, `?`, `t`, `g+*` navigation | e2e browser run |
+| Loading and empty states | Skeleton rows on first load, empty states with next-step hints throughout | e2e screenshots |

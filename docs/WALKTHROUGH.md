@@ -33,14 +33,17 @@ Folders: `routes` talk HTTP, `services` hold business rules and SQL, `validation
 
 ## 4. Database design
 
-Tables: `branches`, `users` (role admin or manager, manager has one `branch_id`), `sessions`, `login_attempts`, `customers`, `purchases`, `interactions`, `followups` (follow-up or inquiry), `audit_log`.
+Tables: `branches`, `users` (role admin or manager, manager has one `branch_id`), `sessions`, `login_attempts`, `customers`, `purchases`, `purchase_items`, `products`, `tags`, `customer_tags`, `interactions`, `followups` (follow-up or inquiry), `branch_targets`, `audit_log`.
 
 Decisions worth knowing:
 - Money is stored as **integer cents** (no floating point errors: 0.1 + 0.2 problems).
 - Customers have a unique `(branch_id, email)`: same email can exist in two branches, not twice in one. Phone numbers are deliberately **not** unique, because family members share numbers.
 - Dates are stored as ISO UTC strings, and reports bucket them into **local business days** (Asia/Kolkata by default, `REPORT_TZ_NAME` / `REPORT_TZ_OFFSET_MIN` for another region). A purchase at 1 AM IST counts toward that IST day, not the previous UTC day. Date-only values like a follow-up due date are stored as a plain day, never shifted.
 - `purchases`, `interactions`, `followups` each store `branch_id` **and** use a composite foreign key `(customer_id, branch_id) -> customers(id, branch_id)`. So the database itself refuses a purchase that claims branch 2 for a branch 1 customer. A CHECK also ensures only managers can have a branch.
-- No hard deletes. Customers become inactive, branches become inactive, managers are deactivated. History (purchases, reports) stays correct, and there is an audit trail.
+- No hard deletes. Customers become inactive, branches become inactive, managers are deactivated, products are deactivated. History (purchases, reports) stays correct, and there is an audit trail.
+- `purchase_items` snapshots the product **name and unit price onto each sale**. A later price change or a deactivated product never rewrites history, and the invoice stays reproducible forever. The client never sends prices for line items; the server reads them from the catalogue and computes the total itself, so the total cannot be tampered with.
+- `tags` are a chain-wide vocabulary; `customer_tags` links them to customers and carries `branch_id`, so a manager's tag usage counts only ever cover their own branch.
+- `branch_targets` is one row per branch per month (`YYYY-MM`), upserted, so setting March's target never disturbs February's.
 - Indexes on `(branch_id, registered_at)`, `(branch_id, purchased_at)`, follow-up `(branch_id, status, due_at)` so branch-scoped lists and reports stay fast.
 
 ## 5. Security, layer by layer
@@ -68,18 +71,30 @@ Decisions worth knowing:
 
 ## 6. Features tour (what to click)
 
-Admin: Dashboard (KPIs with change vs previous period, sales and acquisition charts, branch ranking), Branches (create, edit, deactivate), Managers (create, assign branch, deactivate, reset password), Customers (all branches, filters, CSV export), Follow-ups, Reports (any date range, day or month), Audit log.
+**Both portals.** Global search (Ctrl+K or `/`, grouped results: customers, open follow-ups, products), notification bell (overdue and due-today follow-ups with counts, polls every minute), dark mode (moon icon or `t`, remembered per browser, defaults to the OS setting), keyboard shortcuts (`?` shows the list, `g d/c/f/r/b/m/a/p` navigate), skeleton loading rows, empty states with next-step hints.
 
-Manager: Dashboard (own branch), Customers (search, filter, sort, add, edit), customer page (purchases, interactions, follow-ups and inquiries with priority, due date, status, overdue highlight, assign-to-manager dropdown), Sales and performance.
+**Customers.** Loyalty tiers (bronze, silver, gold, platinum on lifetime spend, computed in SQL), lifetime value and last purchase on every row, segments (colored tags: filter by them, edit them on the customer page, usage counts per branch), bulk actions (select rows, then deactivate, reactivate or add a tag), CSV import (paste or template, per-row error report with line numbers, upsert by email) and CSV export, min-spend and tier filters, sort by 7 columns.
 
-Two rules worth demoing: an **inactive customer** keeps all history but cannot receive new purchases, interactions or follow-ups until reactivated (the buttons are disabled with an explanation, and the API blocks it too), and **deactivating or moving a manager** clears their follow-up assignments so nothing points at a stale owner.
+**Customer page.** Stats (total spent, orders, last purchase, customer since), tier badge, segment editor, and four tabs: Purchases, Interactions, Follow-ups and inquiries, and a Timeline that merges everything into one dated feed with who recorded it. Record a purchase two ways: pick products from the catalogue with quantities (live total) or enter a manual amount. Every purchase has a printable invoice (print or save as PDF from the browser).
+
+**Follow-ups.** Kanban board (Open, In progress, Done) with drag and drop, or a table view; priority, due dates with overdue highlighting, assign-to-manager dropdown, kind (follow-up or inquiry).
+
+**Product catalogue (admin).** Chain-wide products with SKU, category, price, active/inactive. Managers sell from active products only; prices snapshot onto each sale.
+
+**Targets (admin).** Monthly revenue target per branch. The dashboard shows progress ("₹1.5L of ₹8L, 19%") for the manager's branch, and for the admin once a branch filter is chosen; the branch performance table carries target columns too.
+
+**Reports.** KPIs with change vs previous period, sales and acquisition charts with click-to-zoom drill-down (click a bar to zoom into that day or month), loyalty tier distribution with average lifetime value, top products by revenue, top customers, payment mix, branch performance (admin), all for any date range, grouped by day or month.
+
+**Admin only.** Branches, Managers (one-time temporary passwords, reset, deactivate, reassign), Products, Targets, Audit log (every sensitive action: sign-ins, lockouts, changes, exports, imports).
+
+Three rules worth demoing: an **inactive customer** keeps all history but cannot receive new purchases, interactions or follow-ups until reactivated (the buttons are disabled with an explanation, and the API blocks it too); **deactivating or moving a manager** clears their follow-up assignments so nothing points at a stale owner; and a **deactivated product** disappears from the managers' picker but stays on every old invoice.
 
 ## 7. Five-minute demo script
 
 1. Sign in as **admin**: show dashboard, branch table, change the date range.
 2. Branches: create "Pune FC Road". Managers: create a manager for it. Show the one-time temporary password.
 3. Sign in (private window) as that manager: forced password change, then the empty branch.
-4. Add a customer, record a purchase, log a call, add a follow-up, mark it done.
+4. Add a customer, record a purchase by picking two products (show the live total), open its invoice and print-preview it, log a call, add a follow-up. Open the Timeline tab: everything in one feed. Add a tag, watch it appear on the list. Drag the follow-up to Done on the board. Press Ctrl+K and find the customer by phone.
 5. Back as admin: the customer appears under Pune, the dashboard numbers moved, the audit log shows every step.
 6. **The security moment:** as manager 1, open another branch's customer ID in the URL (shows "not found"), try `/admin` (bounced to the manager home), and in DevTools try the admin API (403). Then run `npm test` and point at the RBAC tests.
 
@@ -95,6 +110,17 @@ Two rules worth demoing: an **inactive customer** keeps all history but cannot r
 - **What would you add with more time?** Customer merge, email/SMS reminders for follow-ups, charts export, 2FA for admins, per-store timezones with DST.
 - **How do reports handle timezones?** Timestamps are UTC in the database. Report queries shift them by the business offset inside SQL (`+330 minutes`) before grouping by day, and date-range filters are converted the same way, so "today" means the Indian business day on both server and client.
 - **Why block edits on inactive customers instead of deleting them?** Deleting breaks sales history. Blocking new activity on inactive customers keeps the data clean (no accidental purchases against a closed account) while every report stays reproducible.
+- **How do loyalty tiers work?** Lifetime spend per customer (sum of purchases), bucketed in SQL: platinum ₹2,00,000+, gold ₹50,000+, silver ₹10,000+, bronze below. It is always current because it is computed from the purchases table, not stored.
+- **Why snapshot the product name and price onto each purchase?** Because prices change and products get retired. The sale must read exactly what was charged on that day, and the invoice must be reproducible forever.
+- **Can a manager fake a cheaper price through DevTools?** No. With line items the client sends only product ids and quantities; the server reads the price from the catalogue and computes the total. A manual amount is still possible (that is a real workflow: custom orders), and it is validated, audited, and tied to the user who recorded it.
+- **Why are tags chain-wide but their counts branch-scoped?** One vocabulary keeps reporting consistent across the chain ("VIP" means the same thing everywhere), while a manager's counts cover only their own customers, so no cross-branch information leaks through a count.
+- **How does CSV import stay safe?** The same zod rules as the UI, per row. Bad rows are reported with line numbers and skipped, good rows import. Emails that already exist update the record instead of duplicating it, and a manager's imports always land in their own branch: a branch column in the CSV is ignored for managers.
+- **Why server-side search instead of filtering in the browser?** The browser only holds one page of data. Search runs in SQL across the whole (scoped) dataset with the wildcard characters escaped, capped per group so it stays fast.
+- **Is the notification centre a new table?** No. It is a live query over follow-ups: overdue and due-today, plus open inquiries. No extra state to go stale.
+- **Why a kanban board for follow-ups?** A manager's day is "what do I do next". Status columns with drag and drop match that mental model; the same PATCH endpoint powers board and table, so they can never disagree.
+- **How do targets avoid double counting?** One row per branch per month with a unique key; setting it again upserts. Progress compares the month's revenue (in the business timezone) against it.
+- **What does drill-down do exactly?** Clicking a bar narrows the date range to that bar's period and regroups by day. It is just a new query over the same indexed table, not a new dataset.
+- **Why dark mode as CSS variables?** One theme file, no duplicated rules: every color is a variable, and `[data-theme="dark"]` overrides them. The choice is stored in localStorage and applied before first paint so there is no flash.
 
 ## 9. Known limits (say these honestly)
 
@@ -102,3 +128,6 @@ Two rules worth demoing: an **inactive customer** keeps all history but cannot r
 - Customer search uses `LIKE`; for hundreds of thousands of rows you would add SQLite FTS or PostgreSQL trigram indexes.
 - Lockout is per email + IP. An attacker who shares the victim's network (same NAT) could still trigger a 15-minute lock for that pair; the real user on any other network is unaffected, and the per-IP login rate limit caps attempts anyway.
 - Sessions live in the database of a single server.
+- The catalogue is inventory-light by design: it knows price and availability, not stock counts.
+- CSV import is paste-based (no file picker) and capped at a few thousand rows per paste; a real migration would stream a file.
+- Dark mode is per browser (localStorage), not synced to the account.

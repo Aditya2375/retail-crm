@@ -4,6 +4,8 @@ A centralized CRM for a retail chain. Two roles, **Admin** (whole chain) and **M
 
 Stack: Node 22 + Express 5, SQLite (better-sqlite3), React 19 + Vite, plain CSS. No other frameworks.
 
+Beyond the brief: loyalty tiers and lifetime value, customer segments (tags), a product catalogue with line-item purchases, printable invoices, monthly branch targets, a follow-up kanban board with drag and drop, global search (Ctrl+K), a notification centre, bulk actions, CSV import and export, customer timeline, dark mode, keyboard shortcuts, and drill-down charts.
+
 ## Run it
 
 ```bash
@@ -25,7 +27,7 @@ Real setup without demo data: `ADMIN_EMAIL=you@x.com ADMIN_NAME="You" ADMIN_PASS
 
 Development with hot reload: `npm run dev:server` and `npm run dev:client` (Vite on :5173 proxies /api to :4000).
 
-Tests: `npm test` (43 API tests: auth, sessions, lockout, RBAC matrix, branch isolation, validation, injection, timezone-aware reports math).
+Tests: `npm test` (54 API tests: auth, sessions, lockout, RBAC matrix, branch isolation, validation, injection, timezone-aware reports math, products and line items, tags, tiers, targets, timeline, search, notifications, bulk actions, CSV import).
 
 ## Environment variables
 
@@ -42,10 +44,10 @@ server/src
   security.js       scrypt hashing, tokens, temp-password generator
   validation.js     every input rule (zod)
   middleware/       session auth, role gate, branch gate, CSRF, origin guard, errors
-  routes/           auth.js, admin.js (branches, managers, audit), shared.js (customers, follow-ups, reports for BOTH portals)
-  services/         customers, followups, reports, scope (the branch-isolation helper)
+  routes/           auth.js, admin.js (branches, managers, products, targets, audit), shared.js (customers, follow-ups, reports, search, notifications for BOTH portals)
+  services/         customers, followups, reports, products, tags, targets, search, notifications, loyalty, scope (the branch-isolation helper), tz (business timezone)
   seed.js create-admin.js
-server/test         43 tests (node:test)
+server/test         54 tests (node:test)
 client/src          React app: pages/, components/, api.js, auth.jsx
 docs                WALKTHROUGH.md, REQUIREMENTS.md, CRITIC_REPORT.md, screens/
 ```
