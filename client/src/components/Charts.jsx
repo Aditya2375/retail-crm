@@ -11,7 +11,7 @@ function niceMax(v) {
 }
 
 // Hand-drawn SVG charts: no chart library, so there is nothing to patch and it stays tiny.
-export function BarChart({ points, valueKey, format = num, color = 'var(--accent)', label }) {
+export function BarChart({ points, valueKey, format = num, color = 'var(--accent)', label, onPick }) {
   const [hover, setHover] = useState(null);
   const max = niceMax(Math.max(0, ...points.map((p) => p[valueKey])));
   const iw = W - P.l - P.r, ih = H - P.t - P.b;
@@ -29,7 +29,7 @@ export function BarChart({ points, valueKey, format = num, color = 'var(--accent
           const h = (p[valueKey] / max) * ih;
           const x = P.l + i * bw;
           return (
-            <g key={p.period} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+            <g key={p.period} className={onPick ? 'pickable' : ''} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onClick={onPick ? () => onPick(p.period) : undefined}>
               <rect x={x} y={P.t} width={bw} height={ih} fill="transparent" />
               <rect x={x + bw * 0.12} y={P.t + ih - h} width={Math.max(bw * 0.76, 1)} height={h} rx={Math.min(3, bw / 4)} fill={color} opacity={hover === null || hover === i ? 1 : 0.55} />
               {i % every === 0 && <text x={x + bw / 2} y={H - 8} textAnchor="middle" className="axis">{p.period.slice(points.length > 12 && p.period.length === 10 ? 5 : 0)}</text>}
@@ -43,5 +43,5 @@ export function BarChart({ points, valueKey, format = num, color = 'var(--accent
   );
 }
 
-export const RevenueChart = ({ points }) => <BarChart points={points} valueKey="revenue_cents" format={moneyCompact} label="Revenue over time" />;
-export const AcquisitionChart = ({ points }) => <BarChart points={points} valueKey="new_customers" color="var(--accent-2)" label="New customers over time" />;
+export const RevenueChart = ({ points, onPick }) => <BarChart points={points} valueKey="revenue_cents" format={moneyCompact} label="Revenue over time" onPick={onPick} />;
+export const AcquisitionChart = ({ points, onPick }) => <BarChart points={points} valueKey="new_customers" color="var(--accent-2)" label="New customers over time" onPick={onPick} />;

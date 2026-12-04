@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, qs } from '../api.js';
 import { AcquisitionChart, RevenueChart } from '../components/Charts.jsx';
 import { useFetch } from '../components/hooks.js';
-import { Empty, ErrorBox, Spinner, StatCard, Badge } from '../components/ui.jsx';
+import { Empty, ErrorBox, Spinner, StatCard, Badge, Progress, TierBadge } from '../components/ui.jsx';
 import { daysAgoStr, label, money, moneyWhole, num, todayStr } from '../format.js';
 
 const PRESETS = [['7 days', 6], ['30 days', 29], ['90 days', 89], ['12 months', 364]];
@@ -28,12 +28,22 @@ export default function Analytics({ portal, mode }) {
   const acq = useFetch(run('acquisition', { granularity: gran }), [from, to, branch, gran]);
   const top = useFetch(run('top-customers'), [from, to, branch]);
   const mix = useFetch(run('payment-mix'), [from, to, branch]);
+  const tiers = useFetch(run('tiers'), [from, to, branch]);
+  const topProds = useFetch(run('top-products'), [from, to, branch]);
   const perf = useFetch(() => (admin && !rangeBad ? api(`/api/admin/reports/branches${qs({ from, to })}`) : Promise.resolve(null)), [admin, from, to]);
 
   const s = summary.data;
   const preset = (d) => { setFrom(daysAgoStr(d)); setTo(todayStr()); setGran(d > 100 ? 'month' : 'day'); };
-  const err = summary.error || sales.error || acq.error || top.error || mix.error || perf.error;
-  const reloadAll = () => [summary, sales, acq, top, mix, perf].forEach((x) => x.reload());
+  const drill = (period) => {
+    if (period.length === 7) {
+      const [y, m] = period.split('-').map(Number);
+      const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+      if (last > todayStr()) { setFrom(`${period}-01`); setTo(todayStr()); } else { setFrom(`${period}-01`); setTo(last); }
+      setGran('day');
+    } else { setFrom(period); setTo(period); setGran('day'); }
+  };
+  const err = summary.error || sales.error || acq.error || top.error || mix.error || perf.error || tiers.error || topProds.error;
+  const reloadAll = () => [summary, sales, acq, top, mix, perf, tiers, topProds].forEach((x) => x.reload());
 
   return (
     <div>
@@ -60,9 +70,17 @@ export default function Analytics({ portal, mode }) {
         {admin && !branch && <StatCard title="Active branches" value={s ? num(s.totals.active_branches) : '…'} sub={s ? `${num(s.totals.active_customers)} active customers` : ''} />}
       </div>
 
+      {s?.target && s.target.target_cents != null && (
+        <section className="card target-card">
+          <div className="target-head"><h2>Monthly target · {s.target.month}</h2>
+            <span className="muted">{moneyWhole(s.target.revenue_cents)} of {moneyWhole(s.target.target_cents)} · <b className={s.target.progress_pct >= 100 ? 'ok' : ''}>{s.target.progress_pct}%</b></span></div>
+          <Progress value={s.target.revenue_cents} max={s.target.target_cents} />
+        </section>
+      )}
+
       <div className="grid-2">
-        <section className="card"><h2>Sales</h2>{sales.data ? <RevenueChart points={sales.data.points} /> : <Spinner />}</section>
-        <section className="card"><h2>Customer acquisition</h2>{acq.data ? <AcquisitionChart points={acq.data.points} /> : <Spinner />}</section>
+        <section className="card"><h2>Sales</h2>{sales.data ? <RevenueChart points={sales.data.points} onPick={drill} /> : <Spinner />}<p className="chart-hint muted small">Click a bar to zoom into that {gran === 'month' ? 'month' : 'day'}.</p></section>
+        <section className="card"><h2>Customer acquisition</h2>{acq.data ? <AcquisitionChart points={acq.data.points} onPick={drill} /> : <Spinner />}</section>
       </div>
 
       {admin && (
@@ -82,6 +100,30 @@ export default function Analytics({ portal, mode }) {
           ) : <Spinner />}
         </section>
       )}
+
+      <div className="grid-2">
+        <section className="card"><h2>Loyalty tiers</h2>
+          {tiers.data ? (tiers.data.data.length ? (
+            <div className="table-wrap"><table>
+              <thead><tr><th>Tier</th><th className="r">Customers</th><th className="r">Lifetime value</th><th className="r">Avg LTV</th></tr></thead>
+              <tbody>{tiers.data.data.map((t) => (
+                <tr key={t.tier}><td><TierBadge tier={t.tier} /></td><td className="r">{num(t.customers)}</td>
+                  <td className="r">{money(t.lifetime_value_cents)}</td>
+                  <td className="r">{t.customers ? money(Math.round(t.lifetime_value_cents / t.customers)) : '-'}</td></tr>))}</tbody>
+            </table></div>
+          ) : <Empty>No customers yet.</Empty>) : <Spinner />}
+          <p className="muted small">Platinum ₹2L+ · Gold ₹50k+ · Silver ₹10k+ · Bronze below, on lifetime spend.</p>
+        </section>
+        <section className="card"><h2>Top products</h2>
+          {topProds.data ? (topProds.data.data.length ? (
+            <div className="table-wrap"><table>
+              <thead><tr><th>Product</th><th className="r">Units</th><th className="r">Orders</th><th className="r">Revenue</th></tr></thead>
+              <tbody>{topProds.data.data.map((p, i) => (
+                <tr key={p.product_id ?? p.name}><td>{i + 1}. {p.name}</td><td className="r">{num(p.units)}</td><td className="r">{num(p.orders)}</td><td className="r">{money(p.revenue_cents)}</td></tr>))}</tbody>
+            </table></div>
+          ) : <Empty>No catalogue sales in this period.</Empty>) : <Spinner />}
+        </section>
+      </div>
 
       <div className="grid-2">
         <section className="card"><h2>Top customers</h2>

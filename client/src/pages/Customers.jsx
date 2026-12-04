@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, qs } from '../api.js';
 import { useDebounced, useFetch } from '../components/hooks.js';
-import { Badge, Empty, ErrorBox, Field, Modal, Pager, Spinner } from '../components/ui.jsx';
+import { Badge, Empty, ErrorBox, Field, Modal, Pager, Spinner, TagPills, TierBadge } from '../components/ui.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { date, money } from '../format.js';
 
@@ -57,27 +57,95 @@ export function CustomerForm({ portal, initial, branches, onSaved, onClose }) {
 
 const COLS = [['name', 'Name'], ['city', 'City'], ['registered_at', 'Registered'], ['purchase_count', 'Orders'], ['total_spent', 'Total spent'], ['last_purchase', 'Last purchase']];
 
+function ImportModal({ portal, branches, onClose, onDone }) {
+  const toast = useToast();
+  const [text, setText] = useState(''); const [branchId, setBranchId] = useState('');
+  const [busy, setBusy] = useState(false); const [result, setResult] = useState(null); const [msg, setMsg] = useState('');
+  const admin = portal === 'admin';
+  const submit = async (e) => {
+    e.preventDefault(); setBusy(true); setMsg('');
+    try {
+      const body = { csv_text: text };
+      if (admin) body.branch_id = Number(branchId);
+      const r = await api(`/api/${portal}/customers/import`, { method: 'POST', body });
+      setResult(r); if (r.created > 0) onDone();
+    } catch (err) { setMsg(err.message); } finally { setBusy(false); }
+  };
+  const downloadTemplate = () => {
+    const blob = new Blob(['name,email,phone,city,address,notes\nAsha Rao,asha@example.com,+919876543210,Pune\n'], { type: 'text/csv' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'customers-template.csv'; a.click(); URL.revokeObjectURL(a.href);
+  };
+  return (
+    <Modal title="Import customers from CSV" onClose={onClose} wide>
+      {msg && <div className="error-box" role="alert">{msg}</div>}
+      {result ? (
+        <div>
+          <div className="info-box"><b>{result.created}</b> of {result.total} rows imported.{result.errors.length > 0 && ` ${result.errors.length} row(s) skipped.`}</div>
+          {result.errors.length > 0 && (
+            <div className="table-wrap"><table><thead><tr><th>Row</th><th>Name</th><th>Problem</th></tr></thead>
+              <tbody>{result.errors.map((e, i) => <tr key={i}><td>{e.row}</td><td>{e.name || '-'}</td><td>{e.message}</td></tr>)}</tbody></table></div>
+          )}
+          <div className="modal-actions"><button className="btn primary" onClick={onClose}>Done</button></div>
+        </div>
+      ) : (
+        <form onSubmit={submit}>
+          <p className="field-hint">Columns: name (required), email, phone, city, address, notes. Up to 500 rows. Duplicates by email are skipped and reported. <button type="button" className="btn small" onClick={downloadTemplate}>Download template</button></p>
+          {admin && (
+            <Field label="Import into branch *">{(id) => (
+              <select id={id} value={branchId} onChange={(e) => setBranchId(e.target.value)} required>
+                <option value="">Select a branch…</option>{branches?.filter((b) => b.status === 'active').map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>)}</Field>
+          )}
+          <Field label="CSV content *">{(id) => <textarea id={id} rows={9} value={text} onChange={(e) => setText(e.target.value)} placeholder={'name,email,phone,city\nAsha Rao,asha@example.com,+919876543210,Pune'} required />}</Field>
+          <div className="modal-actions"><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !text.trim() || (admin && !branchId)}>{busy ? 'Importing…' : 'Import'}</button></div>
+        </form>
+      )}
+    </Modal>
+  );
+}
+
 export default function Customers({ portal }) {
   const admin = portal === 'admin';
-  const [filters, setFilters] = useState({ q: '', status: '', branch_id: '', registered_from: '', registered_to: '', min_spent: '' });
+  const [filters, setFilters] = useState({ q: '', status: '', branch_id: '', registered_from: '', registered_to: '', min_spent: '', tier: '', tag_id: '' });
   const [sort, setSort] = useState({ sort: 'registered_at', dir: 'desc' });
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [selected, setSelected] = useState(() => new Set());
   const q = useDebounced(filters.q, 300);
   const params = { ...filters, q, ...sort, page, pageSize: 25 };
   const rangeBad = filters.registered_from && filters.registered_to && filters.registered_from > filters.registered_to;
   const { data, error, loading, reload } = useFetch(() => (rangeBad ? Promise.resolve(data) : api(`/api/${portal}/customers${qs(params)}`)), [JSON.stringify(params)]);
   const branches = useFetch(() => (admin ? api('/api/admin/branches') : Promise.resolve(null)), [admin]);
+  const tags = useFetch(() => api(`/api/${portal}/tags`), [portal]);
+  const toast = useToast();
   const setF = (k) => (e) => { setFilters({ ...filters, [k]: e.target.value }); setPage(1); };
   const toggle = (key) => { setSort(sort.sort === key ? { sort: key, dir: sort.dir === 'asc' ? 'desc' : 'asc' } : { sort: key, dir: key === 'name' || key === 'city' ? 'asc' : 'desc' }); setPage(1); };
   const hasFilter = Object.values(filters).some(Boolean);
+  const clearFilters = () => { setFilters({ q: '', status: '', branch_id: '', registered_from: '', registered_to: '', min_spent: '', tier: '', tag_id: '' }); setPage(1); };
+
+  const pageIds = data?.data.map((c) => c.id) ?? [];
+  const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
+  const toggleAll = () => {
+    const next = new Set(selected);
+    if (allSelected) pageIds.forEach((id) => next.delete(id)); else pageIds.forEach((id) => next.add(id));
+    setSelected(next);
+  };
+  const toggleOne = (id) => { const next = new Set(selected); next.has(id) ? next.delete(id) : next.add(id); setSelected(next); };
+  const bulk = async (action, tagId) => {
+    try {
+      const r = await api(`/api/${portal}/customers/bulk`, { method: 'POST', body: { ids: [...selected], action, tag_id: tagId } });
+      toast(`${r.matched} customer(s) updated`); setSelected(new Set()); reload(); tags.reload();
+    } catch (err) { toast(err.message, 'error'); }
+  };
 
   return (
     <div>
       <div className="page-head">
-        <h1>Customers</h1>
+        <div><h1>Customers</h1><p className="lede">Every customer across {admin ? 'the whole chain' : 'your branch'}, with lifetime value, tiers and segments.</p></div>
         <div className="toolbar">
           {admin && <a className="btn" href={`/api/admin/customers/export.csv${qs({ ...filters, q, ...sort })}`}>Export CSV</a>}
+          <button className="btn" onClick={() => setImporting(true)}>Import CSV</button>
           <button className="btn primary" onClick={() => setAdding(true)}>+ Add customer</button>
         </div>
       </div>
@@ -85,31 +153,48 @@ export default function Customers({ portal }) {
         <label className="grow">Search <input type="search" placeholder="Name, email or phone" value={filters.q} onChange={setF('q')} maxLength={100} /></label>
         {admin && <label>Branch <select value={filters.branch_id} onChange={setF('branch_id')}><option value="">All</option>{branches.data?.data.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
         <label>Status <select value={filters.status} onChange={setF('status')}><option value="">Any</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
+        <label>Tier <select value={filters.tier} onChange={setF('tier')}><option value="">Any</option><option value="platinum">Platinum</option><option value="gold">Gold</option><option value="silver">Silver</option><option value="bronze">Bronze</option></select></label>
+        <label>Tag <select value={filters.tag_id} onChange={setF('tag_id')}><option value="">Any</option>{tags.data?.data.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
         <label>Registered from <input type="date" value={filters.registered_from} onChange={setF('registered_from')} /></label>
         <label>to <input type="date" value={filters.registered_to} onChange={setF('registered_to')} /></label>
         <label>Min spent (₹) <input type="number" min="0" step="100" value={filters.min_spent} onChange={setF('min_spent')} className="narrow" /></label>
-        {hasFilter && <button className="btn small" onClick={() => { setFilters({ q: '', status: '', branch_id: '', registered_from: '', registered_to: '', min_spent: '' }); setPage(1); }}>Clear</button>}
+        {hasFilter && <button className="btn small" onClick={clearFilters}>Clear</button>}
       </div>
       {rangeBad && <div className="error-box">"Registered from" must be on or before "to".</div>}
       <ErrorBox error={error} retry={reload} />
+      {selected.size > 0 && (
+        <div className="card bulk-bar" role="toolbar" aria-label="Bulk actions">
+          <b>{selected.size} selected</b>
+          <span className="spacer" />
+          <button className="btn small" onClick={() => bulk('deactivate')}>Deactivate</button>
+          <button className="btn small" onClick={() => bulk('activate')}>Reactivate</button>
+          <select defaultValue="" aria-label="Add tag to selected" onChange={(e) => { if (e.target.value) bulk('add_tag', Number(e.target.value)); e.target.value = ''; }}>
+            <option value="" disabled>Add tag…</option>{tags.data?.data.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+          <button className="btn small" onClick={() => setSelected(new Set())}>Clear</button>
+        </div>
+      )}
       <div className="card flush">
         <div className="table-wrap"><table className={loading ? 'dim' : ''}>
           <thead><tr>
+            <th><input type="checkbox" aria-label="Select all on page" checked={allSelected} onChange={toggleAll} /></th>
             {COLS.map(([k, t]) => <th key={k} className={['purchase_count', 'total_spent'].includes(k) ? 'r' : ''}><button className="th-btn" onClick={() => toggle(k)} aria-label={`Sort by ${t}`}>{t}{sort.sort === k ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</button></th>)}
-            {admin && <th>Branch</th>}<th>Status</th>
+            {admin && <th>Branch</th>}<th>Segments</th><th>Status</th>
           </tr></thead>
           <tbody>{data?.data.map((c) => (
-            <tr key={c.id}>
-              <td><Link to={`/${portal}/customers/${c.id}`}><b>{c.name}</b></Link><div className="muted small">{c.email || c.phone}</div></td>
+            <tr key={c.id} className={selected.has(c.id) ? 'selected' : ''}>
+              <td><input type="checkbox" aria-label={`Select ${c.name}`} checked={selected.has(c.id)} onChange={() => toggleOne(c.id)} /></td>
+              <td><Link to={`/${portal}/customers/${c.id}`}><b>{c.name}</b></Link> <TierBadge tier={c.tier} /><div className="muted small">{c.email || c.phone}</div></td>
               <td>{c.city || '-'}</td><td>{date(c.registered_at)}</td><td className="r">{c.purchase_count}</td><td className="r">{money(c.total_spent_cents)}</td><td>{date(c.last_purchase_at)}</td>
-              {admin && <td>{c.branch_name}</td>}<td><Badge value={c.status} /></td>
+              {admin && <td>{c.branch_name}</td>}<td><TagPills tags={c.tags} /></td><td><Badge value={c.status} /></td>
             </tr>))}</tbody>
         </table></div>
         {!data && loading && <Spinner />}
-        {data && data.data.length === 0 && <Empty>{hasFilter ? 'No customers match these filters.' : 'No customers yet. Add the first one.'}</Empty>}
+        {data && data.data.length === 0 && <Empty>{hasFilter ? 'No customers match these filters.' : 'No customers yet. Add the first one or import a CSV.'}</Empty>}
         <Pager data={data} onPage={setPage} />
       </div>
       {adding && <CustomerForm portal={portal} branches={branches.data?.data} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload(); }} />}
+      {importing && <ImportModal portal={portal} branches={branches.data?.data} onClose={() => setImporting(false)} onDone={reload} />}
     </div>
   );
 }

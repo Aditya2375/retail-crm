@@ -12,6 +12,7 @@ import Followups from './pages/Followups.jsx';
 import Branches from './pages/Branches.jsx';
 import Managers from './pages/Managers.jsx';
 import Audit from './pages/Audit.jsx';
+import Products from './pages/Products.jsx';
 
 const home = (u) => (u ? `/${u.role}` : '/');
 
@@ -52,6 +53,7 @@ export default function App() {
         <Route path="branches" element={<Branches />} />
         <Route path="managers" element={<Managers />} />
         <Route path="audit" element={<Audit />} />
+        <Route path="products" element={<Products />} />
       </Route>
       <Route path="/manager" element={<Protected role="manager" />}>
         {PortalRoutes({ portal: 'manager' })}

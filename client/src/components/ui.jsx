@@ -66,3 +66,36 @@ export function StatCard({ title, value, sub, delta }) {
     </div>
   );
 }
+
+// A page of shimmering placeholders shown instead of a spinner when the layout is known.
+export function Skeleton({ rows = 6 }) {
+  return (
+    <div className="card" aria-busy="true" aria-label="Loading">
+      {Array.from({ length: rows }, (_, i) => <div key={i} className="skel skel-row" />)}
+    </div>
+  );
+}
+
+// Progress bar drawn as SVG: width is an SVG attribute, not CSS, so the strict
+// Content-Security-Policy (style-src 'self') never blocks it.
+export function Progress({ pct, label }) {
+  const v = Math.max(0, Math.min(100, Math.round(pct ?? 0)));
+  return (
+    <div>
+      <div className={`progress-svg ${pct > 100 ? 'over' : ''}`} role="progressbar" aria-valuenow={v} aria-valuemin={0} aria-valuemax={100} aria-label={label || 'Progress'}>
+        <svg viewBox="0 0 100 8" preserveAspectRatio="none" width="100%" height="8">
+          <rect x="0" y="0" width="100" height="8" rx="4" className="track" />
+          <rect x="0" y="0" width={v} height="8" rx="4" className="fill" />
+        </svg>
+      </div>
+      {label && <div className="progress-text">{label}</div>}
+    </div>
+  );
+}
+
+// Customer segment chips.
+export const TagPills = ({ tags }) => (
+  <span>{(tags || []).map((t) => <span key={t.id} className={`tag ${t.color}`}>{t.name}</span>)}</span>
+);
+
+export const TierBadge = ({ tier }) => tier ? <span className={`badge ${tier}`}>{tier}</span> : null;

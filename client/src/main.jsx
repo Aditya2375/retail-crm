@@ -5,6 +5,9 @@ import { AuthProvider } from './auth.jsx';
 import { ToastProvider } from './components/Toast.jsx';
 import App from './App.jsx';
 import './styles.css';
+import { initTheme } from './theme.js';
+
+initTheme();
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

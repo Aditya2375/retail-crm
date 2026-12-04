@@ -35,12 +35,50 @@ function Resolve({ item, portal, onClose, onSaved }) {
   );
 }
 
+const COLUMNS = [['open', 'Open'], ['in_progress', 'In progress'], ['done', 'Done']];
+
+function Board({ data, admin, onEdit, onMove, loading }) {
+  const [dragId, setDragId] = useState(null);
+  const [over, setOver] = useState(null);
+  const items = (data?.data || []).filter((x) => x.status !== 'cancelled');
+  return (
+    <div className={`kboard ${loading ? 'dim' : ''}`}>
+      {COLUMNS.map(([st, name]) => {
+        const col = items.filter((x) => x.status === st);
+        return (
+          <div key={st} className={`kcol ${over === st ? 'over' : ''}`}
+            onDragOver={(e) => { e.preventDefault(); setOver(st); }} onDragLeave={() => setOver((o) => (o === st ? null : o))}
+            onDrop={(e) => { e.preventDefault(); setOver(null); if (dragId) onMove(dragId, st); setDragId(null); }}>
+            <div className="kcol-head"><span>{name}</span><span className="muted">{col.length}</span></div>
+            {col.map((x) => (
+              <div key={x.id} className={`kcard ${x.overdue ? 'overdue' : ''}`} draggable
+                onDragStart={(e) => { setDragId(x.id); e.dataTransfer.effectAllowed = 'move'; }}
+                onDragEnd={() => { setDragId(null); setOver(null); }}
+                onClick={() => onEdit(x)} role="button" tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter') onEdit(x); }}>
+                <div className="kcard-title">{x.title}</div>
+                <div className="muted small">{x.customer_name}{admin ? ` · ${x.branch_name}` : ''}</div>
+                <div className="kcard-meta">
+                  <Badge value={x.priority} />
+                  {x.due_at && <span className={x.overdue ? 'warn small' : 'muted small'}>{date(x.due_at)}{x.overdue ? ' · overdue' : ''}</span>}
+                </div>
+                {x.assigned_to_name && <div className="muted small">→ {x.assigned_to_name}</div>}
+              </div>))}
+            {col.length === 0 && <div className="kcol-empty">Nothing here</div>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function Followups({ portal }) {
   const admin = portal === 'admin';
   const [f, setF] = useState({ status: 'active', kind: '', priority: '', overdue: false, mine: false, branch_id: '' });
   const [page, setPage] = useState(1);
+  const [view, setView] = useState('board');
   const [edit, setEdit] = useState(null);
-  const params = { ...f, page, pageSize: 25 };
+  const params = view === 'board' ? { ...f, page: 1, pageSize: 100 } : { ...f, page, pageSize: 25 };
   const { data, error, loading, reload } = useFetch(() => api(`/api/${portal}/followups${qs(params)}`), [JSON.stringify(params)]);
   const branches = useFetch(() => (admin ? api('/api/admin/branches') : Promise.resolve(null)), [admin]);
   const set = (k, v) => { setF({ ...f, [k]: v }); setPage(1); };
@@ -48,9 +86,19 @@ export default function Followups({ portal }) {
   const quick = async (item, status) => {
     try { await api(`/api/${portal}/followups/${item.id}`, { method: 'PATCH', body: { status } }); toast(status === 'done' ? 'Marked done' : 'Updated'); reload(); } catch (err) { toast(err.message, 'error'); }
   };
+  const move = (id, status) => {
+    const item = data?.data.find((x) => x.id === id);
+    if (!item || item.status === status) return;
+    quick(item, status);
+  };
   return (
     <div>
-      <div className="page-head"><h1>{admin ? 'Follow-ups & inquiries' : 'Follow-ups & inquiries'}</h1></div>
+      <div className="page-head"><h1>Follow-ups & inquiries</h1>
+        <div className="seg-toggle" role="tablist" aria-label="View">
+          <button type="button" role="tab" aria-selected={view === 'board'} className={view === 'board' ? 'active' : ''} onClick={() => setView('board')}>Board</button>
+          <button type="button" role="tab" aria-selected={view === 'table'} className={view === 'table' ? 'active' : ''} onClick={() => setView('table')}>Table</button>
+        </div>
+      </div>
       <div className="filters">
         <label>Status <select value={f.status} onChange={(e) => set('status', e.target.value)}><option value="active">Open / in progress</option><option value="">All</option><option value="done">Done</option><option value="cancelled">Cancelled</option></select></label>
         <label>Kind <select value={f.kind} onChange={(e) => set('kind', e.target.value)}><option value="">Both</option><option value="follow_up">Follow-ups</option><option value="inquiry">Inquiries</option></select></label>
@@ -60,7 +108,8 @@ export default function Followups({ portal }) {
         <label className="check"><input type="checkbox" checked={f.mine} onChange={(e) => set('mine', e.target.checked)} /> Assigned to me</label>
       </div>
       <ErrorBox error={error} retry={reload} />
-      <div className="card flush">
+      {view === 'board' && <Board data={data} admin={admin} onEdit={setEdit} onMove={move} loading={loading && !data} />}
+      {view === 'table' && <div className="card flush">
         <div className="table-wrap"><table className={loading ? 'dim' : ''}>
           <thead><tr><th>Due</th><th>Title</th><th>Customer</th>{admin && <th>Branch</th>}<th>Priority</th><th>Status</th><th>Assigned</th><th /></tr></thead>
           <tbody>{data?.data.map((x) => (
@@ -79,7 +128,7 @@ export default function Followups({ portal }) {
         {!data && loading && <Spinner />}
         {data && data.data.length === 0 && <Empty>Nothing here. Nice and clear.</Empty>}
         <Pager data={data} onPage={setPage} />
-      </div>
+      </div>}
       {edit && <Resolve item={edit} portal={portal} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />}
     </div>
   );
