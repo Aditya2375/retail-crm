@@ -38,6 +38,10 @@ export default function Layout({ portal }) {
   const [theme, setTheme] = useState(getTheme());
   const nav = useNavigate();
   const loc = useLocation();
+  useEffect(() => {
+    const hit = [...NAV[portal]].sort((a, b) => b[0].length - a[0].length).find(([to]) => loc.pathname === to || loc.pathname.startsWith(to + '/'));
+    document.title = `${hit ? hit[1] : 'Retail CRM'} · Retail CRM`;
+  }, [loc.pathname, portal]);
   useEffect(() => setOpen(false), [loc.pathname]);
 
   useEffect(() => {

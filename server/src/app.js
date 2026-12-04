@@ -64,7 +64,8 @@ export function createApp(overrides = {}) {
   const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../client/dist');
   if (config.serveClient && fs.existsSync(dist)) {
     app.use(express.static(dist, { index: false, maxAge: '1h' }));
-    app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+    // index.html must never be cached, otherwise a deploy can leave browsers on stale asset names.
+    app.get(/^\/(?!api\/).*/, (_req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(dist, 'index.html')); });
   }
 
   app.use(errorHandler(config));
