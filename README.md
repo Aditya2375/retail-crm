@@ -4,7 +4,7 @@ A centralized CRM for a retail chain. Two roles, **Admin** (whole chain) and **M
 
 Stack: Node 22 + Express 5, SQLite (better-sqlite3), React 19 + Vite, plain CSS. No other frameworks.
 
-Beyond the brief: loyalty tiers and lifetime value, customer segments (tags), a product catalogue with line-item purchases, printable invoices, monthly branch targets, a follow-up kanban board with drag and drop, global search (Ctrl+K), a notification centre, bulk actions, CSV import and export, customer timeline, dark mode, keyboard shortcuts, and drill-down charts.
+Beyond the brief: **relationship health** (every customer is Loyal, Active, New, At risk or Lost from recency and frequency, with a one-click bulk **Win-back call** that queues a follow-up per at-risk customer) and a **cohort retention heatmap**, plus loyalty tiers and lifetime value, customer segments (tags), a product catalogue with line-item purchases, printable invoices, monthly branch targets, a follow-up kanban board with drag and drop, global search (Ctrl+K), a notification centre, bulk actions, CSV import and export, customer timeline, dark mode, keyboard shortcuts, and drill-down charts.
 
 ## Live demo
 
@@ -31,7 +31,14 @@ Real setup without demo data: `ADMIN_EMAIL=you@x.com ADMIN_NAME="You" ADMIN_PASS
 
 Development with hot reload: `npm run dev:server` and `npm run dev:client` (Vite on :5173 proxies /api to :4000).
 
-Tests: `npm test` (72 API tests: auth, sessions, atomic lockout under parallel attempts, change-password throttle, control-character rejection, RBAC matrix, branch isolation, validation, injection, timezone-aware reports math, products and line items, tags, tiers, targets, timeline, search, notifications, bulk actions, CSV import).
+Tests: `npm test` (78 API tests: relationship health rules and win-back, cohorts, auth, sessions, atomic lockout under parallel attempts, change-password throttle, control-character rejection, RBAC matrix, branch isolation, validation, injection, timezone-aware reports math, products and line items, tags, tiers, targets, timeline, search, notifications, bulk actions, CSV import).
+
+## What makes it different
+
+- **Relationship health.** A rule anyone can read (docs/ARCHITECTURE.md) turns recency and frequency into five segments. The same rule exists once in JS and once in SQL, and a test proves they agree for every seeded customer. It drives a filter, a badge, a dashboard bar and the CSV export.
+- **Act on it.** Select at-risk customers, press **Win-back call**: one follow-up each, due in two days, never duplicated, inactive customers skipped, branch scope enforced.
+- **Cohort retention.** Sign-up month against months since joining, as a heatmap.
+- **Isolation in two layers.** Branch scoping in every query and composite foreign keys in the schema, so a bug in one layer cannot leak another branch.
 
 ## Environment variables
 
@@ -49,9 +56,9 @@ server/src
   validation.js     every input rule (zod)
   middleware/       session auth, role gate, branch gate, CSRF, origin guard, errors
   routes/           auth.js, admin.js (branches, managers, products, targets, audit), shared.js (customers, follow-ups, reports, search, notifications for BOTH portals)
-  services/         customers, followups, reports, products, tags, targets, search, notifications, loyalty, scope (the branch-isolation helper), tz (business timezone)
+  services/         health (relationship health rules, JS and SQL twins), customers, followups, reports, products, tags, targets, search, notifications, loyalty, scope (the branch-isolation helper), tz (business timezone)
   seed.js create-admin.js
-server/test         72 tests (node:test)
+server/test         78 tests (node:test)
 client/src          React app: pages/, components/, api.js, auth.jsx
-docs                WALKTHROUGH.md, REQUIREMENTS.md, CRITIC_REPORT.md, screens/
+docs                ARCHITECTURE.md, WALKTHROUGH.md, REQUIREMENTS.md, CRITIC_REPORT.md, screens/
 ```

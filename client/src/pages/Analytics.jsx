@@ -3,8 +3,66 @@ import { Link } from 'react-router-dom';
 import { api, qs } from '../api.js';
 import { AcquisitionChart, RevenueChart } from '../components/Charts.jsx';
 import { useFetch } from '../components/hooks.js';
-import { Empty, ErrorBox, Spinner, StatCard, Badge, Progress, TierBadge } from '../components/ui.jsx';
+import { Empty, ErrorBox, Spinner, StatCard, Badge, Progress, TierBadge, HEALTH_LABELS, HEALTH_HINT } from '../components/ui.jsx';
 import { daysAgoStr, label, money, moneyWhole, num, todayStr } from '../format.js';
+
+const HEALTH_ORDER = ['loyal', 'active', 'new', 'at_risk', 'lost'];
+
+// One segmented bar (SVG attributes only, so the strict CSP is never needed) plus a legend that
+// links straight to the filtered customer list.
+function HealthBar({ rows, portal }) {
+  const total = rows.reduce((n, r) => n + r.customers, 0);
+  if (!total) return <Empty>No active customers yet.</Empty>;
+  const by = Object.fromEntries(rows.map((r) => [r.health, r.customers]));
+  let x = 0;
+  return (
+    <div>
+      <svg className="health-bar" viewBox="0 0 1000 22" preserveAspectRatio="none" role="img" aria-label={HEALTH_ORDER.map((k) => `${HEALTH_LABELS[k]} ${by[k] ?? 0}`).join(', ')}>
+        {HEALTH_ORDER.map((k) => {
+          const w = ((by[k] ?? 0) / total) * 1000;
+          const r = w > 0 ? <rect key={k} className={`hb h-${k}`} x={x} y="0" width={w} height="22" /> : null;
+          x += w;
+          return r;
+        })}
+      </svg>
+      <ul className="health-legend">
+        {HEALTH_ORDER.map((k) => (
+          <li key={k}>
+            <Link to={`/${portal}/customers?health=${k}`} title={HEALTH_HINT[k]}>
+              <span className={`dot h-${k}`} aria-hidden /> <b>{(by[k] ?? 0).toLocaleString('en-IN')}</b> {HEALTH_LABELS[k]}
+              <span className="muted small"> {Math.round(((by[k] ?? 0) / total) * 100)}%</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {(by.at_risk ?? 0) > 0 && <p className="muted small">{by.at_risk} customer(s) are at risk. Open the list, select them and use <b>Win-back call</b> to queue a follow-up for each.</p>}
+    </div>
+  );
+}
+
+// Rows are sign-up months, columns are months since joining. Cell colour is a class (heat-0..heat-9).
+function CohortHeatmap({ data }) {
+  const cols = data.months;
+  return (
+    <div className="table-wrap" tabIndex={0}>
+      <table className="heatmap">
+        <caption className="sr-only">Percentage of each sign-up month's customers who bought in each following month</caption>
+        <thead><tr><th scope="col">Joined</th><th scope="col" className="r">Customers</th>{Array.from({ length: cols }, (_, k) => <th scope="col" key={k} className="r">{k === 0 ? 'Month 0' : `+${k}`}</th>)}</tr></thead>
+        <tbody>{data.cohorts.map((c) => (
+          <tr key={c.month}>
+            <th scope="row">{c.month}</th><td className="r">{c.size}</td>
+            {Array.from({ length: cols }, (_, k) => {
+              const cell = c.cells[k];
+              if (!cell) return <td key={k} className="heat-none" aria-label="not reached yet" />;
+              if (cell.pct == null) return <td key={k} className="r muted">-</td>;
+              return <td key={k} className={`r heat heat-${Math.min(9, Math.floor(cell.pct / 10))}`} title={`${cell.bought} of ${c.size} bought`}>{cell.pct}%</td>;
+            })}
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}
 
 const PRESETS = [['7 days', 6], ['30 days', 29], ['90 days', 89], ['12 months', 364]];
 
@@ -29,6 +87,8 @@ export default function Analytics({ portal, mode }) {
   const top = useFetch(run('top-customers'), [from, to, branch]);
   const mix = useFetch(run('payment-mix'), [from, to, branch]);
   const tiers = useFetch(run('tiers'), [from, to, branch]);
+  const health = useFetch(() => api(`${base}/reports/health${qs({ branch_id: admin ? branch : '' })}`), [base, admin, branch]);
+  const cohorts = useFetch(() => (detailed ? api(`${base}/reports/cohorts${qs({ branch_id: admin ? branch : '' })}`) : Promise.resolve(null)), [base, admin, branch, detailed]);
   const topProds = useFetch(run('top-products'), [from, to, branch]);
   const perf = useFetch(() => (admin && !rangeBad ? api(`/api/admin/reports/branches${qs({ from, to })}`) : Promise.resolve(null)), [admin, from, to]);
 
@@ -42,8 +102,8 @@ export default function Analytics({ portal, mode }) {
       setGran('day');
     } else { setFrom(period); setTo(period); setGran('day'); }
   };
-  const err = summary.error || sales.error || acq.error || top.error || mix.error || perf.error || tiers.error || topProds.error;
-  const reloadAll = () => [summary, sales, acq, top, mix, perf, tiers, topProds].forEach((x) => x.reload());
+  const err = summary.error || sales.error || acq.error || top.error || mix.error || perf.error || tiers.error || topProds.error || health.error || cohorts.error;
+  const reloadAll = () => [summary, sales, acq, top, mix, perf, tiers, topProds, health, cohorts].forEach((x) => x.reload());
 
   return (
     <div>
@@ -82,6 +142,18 @@ export default function Analytics({ portal, mode }) {
         <section className="card"><h2>Sales</h2>{sales.data ? <RevenueChart points={sales.data.points} onPick={drill} /> : <Spinner />}<p className="chart-hint muted small">Click a bar to zoom into that {gran === 'month' ? 'month' : 'day'}.</p></section>
         <section className="card"><h2>Customer acquisition</h2>{acq.data ? <AcquisitionChart points={acq.data.points} onPick={drill} /> : <Spinner />}</section>
       </div>
+
+      <section className="card health-card">
+        <div className="card-head"><h2>Relationship health</h2><span className="muted small">Active customers, by recency and frequency</span></div>
+        {health.data ? <HealthBar rows={health.data.data} portal={portal} /> : <Spinner />}
+      </section>
+
+      {detailed && (
+        <section className="card">
+          <div className="card-head"><h2>Cohort retention</h2><span className="muted small">Share of each sign-up month that bought again, by months since joining</span></div>
+          {cohorts.data ? <CohortHeatmap data={cohorts.data} /> : <Spinner />}
+        </section>
+      )}
 
       {admin && (
         <section className="card">

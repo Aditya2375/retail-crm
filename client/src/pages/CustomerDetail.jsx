@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
 import { api, qs } from '../api.js';
 import { useBranchManagers, useFetch } from '../components/hooks.js';
-import { Badge, Empty, ErrorBox, Field, Modal, Pager, Spinner, StatCard, TagPills, TierBadge } from '../components/ui.jsx';
+import { Badge, Empty, ErrorBox, Field, Modal, Pager, Spinner, StatCard, TagPills, TierBadge, HealthBadge } from '../components/ui.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { CustomerForm } from './Customers.jsx';
 import { date, dateTime, label, money, toDateInput, when } from '../format.js';
@@ -249,7 +249,7 @@ export default function CustomerDetail({ portal }) {
     <div>
       <div className="crumbs"><Link to={`/${portal}/customers`}>← Customers</Link></div>
       <div className="page-head">
-        <div><h1>{c.name} <TierBadge tier={c.tier} /> <Badge value={c.status} /></h1>
+        <div><h1>{c.name} <TierBadge tier={c.tier} /> <HealthBadge health={c.health} /> <Badge value={c.status} /></h1>
           <div className="muted">{[c.email, c.phone, c.city].filter(Boolean).join(' · ')}{portal === 'admin' && ` · ${c.branch_name}`}</div>
           <div className="tagline"><TagPills tags={c.tags} /><button className="btn small" onClick={() => setDlg('tags')}>Edit segments</button></div></div>
         <button className="btn" onClick={() => setDlg('edit')}>Edit</button>

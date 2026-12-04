@@ -68,3 +68,4 @@ Each line of the brief, where it lives, and the test or check that proves it.
 | Dark mode | `[data-theme]` CSS variables, toggle, localStorage, OS default | docs/screens dark shots |
 | Keyboard shortcuts | mod+K, `/`, `?`, `t`, `g+*` navigation | e2e browser run |
 | Loading and empty states | Skeleton rows on first load, empty states with next-step hints throughout | e2e screenshots |
+- Relationship health segments, health filter, badge, dashboard bar and CSV column; bulk Win-back call; cohort retention heatmap (see ARCHITECTURE.md).

@@ -7,6 +7,7 @@ import { audit } from '../audit.js';
 import * as customers from '../services/customers.js';
 import * as followups from '../services/followups.js';
 import * as reports from '../services/reports.js';
+import { HEALTH_KEYS } from '../services/health.js';
 import * as products from '../services/products.js';
 import * as tags from '../services/tags.js';
 import * as search from '../services/search.js';
@@ -78,7 +79,7 @@ export function sharedRouter(db, { isAdmin, scopeOf }) {
 
   const listQuery = z.object({
     ...v.pagination,
-    q: z.string().trim().max(100).optional(),
+    q: z.string().max(100).transform((x) => v.stripJoiners(x).trim() || undefined).optional(),
     status: z.enum(['active', 'inactive']).optional(),
     city: z.string().trim().max(80).optional(),
     registered_from: v.dateOnly.optional().transform((d) => (d ? new Date(Date.parse(`${d}T00:00:00Z`) - tz.offsetMin * 60_000).toISOString() : undefined)),
@@ -86,6 +87,7 @@ export function sharedRouter(db, { isAdmin, scopeOf }) {
     min_spent: z.coerce.number().min(0).max(1e9).optional(),
     max_spent: z.coerce.number().min(0).max(1e9).optional(),
     tier: z.enum(['bronze', 'silver', 'gold', 'platinum']).optional(),
+    health: z.enum(HEALTH_KEYS).optional(),
     tag_id: v.id.optional(),
     sort: z.enum(customers.SORT_KEYS).default('registered_at'),
     dir: z.enum(['asc', 'desc']).default('desc'),
@@ -99,7 +101,7 @@ export function sharedRouter(db, { isAdmin, scopeOf }) {
   // segments are never swallowed by the id parameter.
   const bulkSchema = z.strictObject({
     ids: z.array(v.id).min(1).max(200),
-    action: z.enum(['activate', 'deactivate', 'add_tag', 'remove_tag']),
+    action: z.enum(['activate', 'deactivate', 'add_tag', 'remove_tag', 'winback']),
     tag_id: v.id.optional(),
   }).refine((o) => !['add_tag', 'remove_tag'].includes(o.action) || o.tag_id != null, { message: 'tag_id is required for tag actions', path: ['tag_id'] });
   r.post('/customers/bulk', (req, res) => {
@@ -255,7 +257,7 @@ export function sharedRouter(db, { isAdmin, scopeOf }) {
   // ---- products (catalogue read; admin writes live in admin.js) ----
   r.get('/products', (req, res) => {
     const q = v.parse(z.object({
-      q: z.string().trim().max(100).optional(),
+      q: z.string().max(100).transform((x) => v.stripJoiners(x).trim() || undefined).optional(),
       status: z.enum(['active', 'inactive']).optional(),
     }).strip(), req.query);
     res.json({ data: products.listProducts(db, { q: q.q, status: q.status, includeInactive: isAdmin }) });
@@ -272,7 +274,7 @@ export function sharedRouter(db, { isAdmin, scopeOf }) {
 
   // ---- global search + notification centre ----
   r.get('/search', (req, res) => {
-    const q = v.parse(z.object({ q: z.string().trim().min(2).max(100) }).strip(), req.query);
+    const q = v.parse(z.object({ q: z.string().max(100).transform(v.stripJoiners).pipe(z.string().trim().min(2)) }).strip(), req.query);
     res.json(search.searchAll(db, scopeOf(req), q.q));
   });
   r.get('/notifications', (req, res) => res.json(notifications.notifications(db, scopeOf(req))));
@@ -304,6 +306,14 @@ export function sharedRouter(db, { isAdmin, scopeOf }) {
   r.get('/reports/tiers', (req, res) => {
     const q = v.parse(z.object(bq).strip(), req.query);
     res.json({ data: reports.tierDistribution(db, scopeOf(req), branchOrThrow(q.branch_id)) });
+  });
+  r.get('/reports/health', (req, res) => {
+    const q = v.parse(z.object(bq).strip(), req.query);
+    res.json({ data: reports.healthDistribution(db, scopeOf(req), branchOrThrow(q.branch_id)) });
+  });
+  r.get('/reports/cohorts', (req, res) => {
+    const q = v.parse(z.object(bq).strip(), req.query);
+    res.json(reports.cohortRetention(db, scopeOf(req), branchOrThrow(q.branch_id)));
   });
   r.get('/reports/top-products', (req, res) => {
     const q = v.parse(sumQ, req.query);

@@ -3,6 +3,7 @@ import { phoneKey, stripJoiners } from '../validation.js';
 import { nowIso } from '../db.js';
 import { branchWhere } from './scope.js';
 import { tierSql } from './loyalty.js';
+import { healthSql } from './health.js';
 import { tagsOf } from './tags.js';
 import { getProduct } from './products.js';
 
@@ -26,6 +27,7 @@ export const SORT_KEYS = Object.keys(SORTS);
 const purchaseAgg = (scope) => `(SELECT customer_id, SUM(amount_cents) AS total, COUNT(*) AS cnt, MAX(purchased_at) AS last_at FROM purchases${scope.branchId != null ? ` WHERE branch_id = ${Number(scope.branchId)}` : ''} GROUP BY customer_id) p`;
 
 export function listCustomers(db, scope, q) {
+  const HEALTH = healthSql('p.last_at', 'p.cnt', 'c.registered_at');
   const params = [];
   const where = [branchWhere(scope, 'c.branch_id', params, q.branch_id)];
   if (q.status) { where.push('c.status = ?'); params.push(q.status); }
@@ -35,6 +37,7 @@ export function listCustomers(db, scope, q) {
   if (q.min_spent != null) { where.push('COALESCE(p.total,0) >= ?'); params.push(Math.round(q.min_spent * 100)); }
   if (q.max_spent != null) { where.push('COALESCE(p.total,0) <= ?'); params.push(Math.round(q.max_spent * 100)); }
   if (q.tier) { where.push(`${TIER} = ?`); params.push(q.tier); }
+  if (q.health) { where.push(`${HEALTH} = ?`); params.push(q.health); }
   if (q.tag_id) {
     where.push('EXISTS (SELECT 1 FROM customer_tags ct WHERE ct.customer_id = c.id AND ct.tag_id = ?)');
     params.push(q.tag_id);
@@ -53,7 +56,7 @@ export function listCustomers(db, scope, q) {
   const rows = db.prepare(
     `SELECT c.*, b.name AS branch_name, b.code AS branch_code,
             COALESCE(p.total,0) AS total_spent_cents, COALESCE(p.cnt,0) AS purchase_count, p.last_at AS last_purchase_at,
-            ${TIER} AS tier
+            ${TIER} AS tier, ${HEALTH} AS health
      ${from} ORDER BY ${SORTS[q.sort]} ${dir}, c.id ASC LIMIT ? OFFSET ?`,
   ).all(...params, q.pageSize, (q.page - 1) * q.pageSize);
   // Attach tags with ONE extra query for the page, not one per row.
@@ -82,7 +85,7 @@ export function getCustomer(db, scope, customerId) {
   const row = db.prepare(
     `SELECT c.*, b.name AS branch_name, b.code AS branch_code,
             COALESCE(p.total,0) AS total_spent_cents, COALESCE(p.cnt,0) AS purchase_count, p.last_at AS last_purchase_at,
-            ${TIER} AS tier
+            ${TIER} AS tier, ${healthSql('p.last_at', 'p.cnt', 'c.registered_at')} AS health
      FROM customers c JOIN branches b ON b.id = c.branch_id LEFT JOIN ${purchaseAgg(scope)} ON p.customer_id = c.id
      WHERE c.id = ? AND ${bw}`,
   ).get(...params);
@@ -256,7 +259,7 @@ export function bulkCustomers(db, scope, user, { ids, action, tag_id }) {
   const marks = unique.map(() => '?').join(',');
   const params = [...unique];
   const bw = branchWhere(scope, 'branch_id', params);
-  const found = db.prepare(`SELECT id, branch_id FROM customers WHERE id IN (${marks}) AND ${bw}`).all(...params);
+  const found = db.prepare(`SELECT id, branch_id, status FROM customers WHERE id IN (${marks}) AND ${bw}`).all(...params);
   if (found.length !== unique.length) throw notFound('One or more customers were not found');
   const now = nowIso();
   let updated = 0;
@@ -273,6 +276,21 @@ export function bulkCustomers(db, scope, user, { ids, action, tag_id }) {
     } else if (action === 'remove_tag') {
       const st = db.prepare('DELETE FROM customer_tags WHERE tag_id = ? AND customer_id = ?');
       for (const c of found) updated += st.run(tag_id, c.id).changes;
+    } else if (action === 'winback') {
+      // One open "Win-back call" per customer: running it twice never piles up duplicates, and
+      // inactive customers (who cannot take new activity) are skipped.
+      const open = db.prepare("SELECT 1 FROM followups WHERE customer_id = ? AND title = 'Win-back call' AND status IN ('open','in_progress')");
+      const last = db.prepare('SELECT MAX(purchased_at) AS d FROM purchases WHERE customer_id = ?');
+      const ins = db.prepare(`INSERT INTO followups (customer_id, branch_id, kind, title, details, priority, status, due_at, assigned_to, created_by, created_at, updated_at)
+                              VALUES (?,?,'follow_up','Win-back call',?,'medium','open',?,NULL,?,?,?)`);
+      const due = new Date(Date.now() + 2 * 86_400_000).toISOString();
+      for (const c of found) {
+        if (c.status !== 'active' || open.get(c.id)) continue;
+        const d = last.get(c.id).d;
+        const details = d ? `Last purchase was on ${d.slice(0, 10)}. Check in, ask what they need, mention anything new in store.` : 'No purchase yet. Check in and help them with a first order.';
+        ins.run(c.id, c.branch_id, details, due, user.id, now, now);
+        updated += 1;
+      }
     }
   })();
   return { matched: found.length, updated };
@@ -363,11 +381,11 @@ export function customersToCsv(rows) {
     if (!safeNumber && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const head = ['id', 'branch', 'name', 'email', 'phone', 'city', 'status', 'registered_at', 'purchases', 'total_spent', 'last_purchase_at'];
+  const head = ['id', 'branch', 'name', 'email', 'phone', 'city', 'status', 'registered_at', 'purchases', 'total_spent', 'last_purchase_at', 'health'];
   const lines = [head.join(',')];
   for (const r of rows) {
     lines.push([r.id, r.branch_name, r.name, r.email, [r.phone, 'phone'], r.city, r.status, r.registered_at, r.purchase_count,
-      (r.total_spent_cents / 100).toFixed(2), r.last_purchase_at].map((v) => (Array.isArray(v) ? cell(v[0], v[1]) : cell(v))).join(','));
+      (r.total_spent_cents / 100).toFixed(2), r.last_purchase_at, r.health].map((v) => (Array.isArray(v) ? cell(v[0], v[1]) : cell(v))).join(','));
   }
   return lines.join('\r\n') + '\r\n';
 }

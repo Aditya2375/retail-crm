@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, qs } from '../api.js';
 import { useDebounced, useFetch } from '../components/hooks.js';
-import { Badge, Empty, ErrorBox, Field, Modal, Pager, Spinner, TagPills, TierBadge } from '../components/ui.jsx';
+import { Badge, Empty, ErrorBox, Field, Modal, Pager, Spinner, TagPills, TierBadge, HealthBadge, HEALTH_LABELS } from '../components/ui.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { date, money } from '../format.js';
 
@@ -116,7 +116,10 @@ function ImportModal({ portal, branches, onClose, onDone }) {
 
 export default function Customers({ portal }) {
   const admin = portal === 'admin';
-  const [filters, setFilters] = useState({ q: '', status: '', branch_id: '', registered_from: '', registered_to: '', min_spent: '', tier: '', tag_id: '' });
+  const [filters, setFilters] = useState(() => {
+    const h = new URLSearchParams(window.location.search).get('health');
+    return { q: '', status: '', branch_id: '', registered_from: '', registered_to: '', min_spent: '', tier: '', health: h in HEALTH_LABELS ? h : '', tag_id: '' };
+  });
   const [sort, setSort] = useState({ sort: 'registered_at', dir: 'desc' });
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState(false);
@@ -132,7 +135,7 @@ export default function Customers({ portal }) {
   const setF = (k) => (e) => { setFilters({ ...filters, [k]: e.target.value }); setPage(1); };
   const toggle = (key) => { setSort(sort.sort === key ? { sort: key, dir: sort.dir === 'asc' ? 'desc' : 'asc' } : { sort: key, dir: key === 'name' || key === 'city' ? 'asc' : 'desc' }); setPage(1); };
   const hasFilter = Object.values(filters).some(Boolean);
-  const clearFilters = () => { setFilters({ q: '', status: '', branch_id: '', registered_from: '', registered_to: '', min_spent: '', tier: '', tag_id: '' }); setPage(1); };
+  const clearFilters = () => { setFilters({ q: '', status: '', branch_id: '', registered_from: '', registered_to: '', min_spent: '', tier: '', health: '', tag_id: '' }); setPage(1); };
 
   const pageIds = data?.data.map((c) => c.id) ?? [];
   const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
@@ -145,7 +148,7 @@ export default function Customers({ portal }) {
   const bulk = async (action, tagId) => {
     try {
       const r = await api(`/api/${portal}/customers/bulk`, { method: 'POST', body: { ids: [...selected], action, tag_id: tagId } });
-      toast(`${r.matched} customer(s) updated`); setSelected(new Set()); reload(); tags.reload();
+      toast(action === 'winback' ? (r.updated ? `${r.updated} win-back follow-up(s) created, due in 2 days` : 'Nothing to create: each already has an open win-back call, or is inactive') : `${r.matched} customer(s) updated`); setSelected(new Set()); reload(); tags.reload();
     } catch (err) { toast(err.message, 'error'); }
   };
 
@@ -164,6 +167,7 @@ export default function Customers({ portal }) {
         {admin && <label>Branch <select value={filters.branch_id} onChange={setF('branch_id')}><option value="">All</option>{branches.data?.data.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
         <label>Status <select value={filters.status} onChange={setF('status')}><option value="">Any</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
         <label>Tier <select value={filters.tier} onChange={setF('tier')}><option value="">Any</option><option value="platinum">Platinum</option><option value="gold">Gold</option><option value="silver">Silver</option><option value="bronze">Bronze</option></select></label>
+        <label>Health <select value={filters.health} onChange={setF('health')}><option value="">Any</option>{Object.entries(HEALTH_LABELS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
         <label>Tag <select value={filters.tag_id} onChange={setF('tag_id')}><option value="">Any</option>{tags.data?.data.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
         <label>Registered from <input type="date" value={filters.registered_from} onChange={setF('registered_from')} /></label>
         <label>to <input type="date" value={filters.registered_to} onChange={setF('registered_to')} /></label>
@@ -176,6 +180,7 @@ export default function Customers({ portal }) {
         <div className="card bulk-bar" role="toolbar" aria-label="Bulk actions">
           <b>{selected.size} selected</b>
           <span className="spacer" />
+          <button className="btn small primary" onClick={() => bulk('winback')} title="Creates one open follow-up per active customer, due in 2 days">Win-back call</button>
           <button className="btn small" onClick={() => bulk('deactivate')}>Deactivate</button>
           <button className="btn small" onClick={() => bulk('activate')}>Reactivate</button>
           <select defaultValue="" aria-label="Add tag to selected" onChange={(e) => { if (e.target.value) bulk('add_tag', Number(e.target.value)); e.target.value = ''; }}>
@@ -194,7 +199,7 @@ export default function Customers({ portal }) {
           <tbody>{data?.data.map((c) => (
             <tr key={c.id} className={selected.has(c.id) ? 'selected' : ''}>
               <td><input type="checkbox" aria-label={`Select ${c.name}`} checked={selected.has(c.id)} onChange={() => toggleOne(c.id)} /></td>
-              <td><Link to={`/${portal}/customers/${c.id}`}><b>{c.name}</b></Link> <TierBadge tier={c.tier} /><div className="muted small">{c.email || c.phone}</div></td>
+              <td><Link to={`/${portal}/customers/${c.id}`}><b>{c.name}</b></Link> <TierBadge tier={c.tier} /> <HealthBadge health={c.health} /><div className="muted small">{c.email || c.phone}</div></td>
               <td>{c.city || '-'}</td><td>{date(c.registered_at)}</td><td className="r">{c.purchase_count}</td><td className="r">{money(c.total_spent_cents)}</td><td>{date(c.last_purchase_at)}</td>
               {admin && <td>{c.branch_name}</td>}<td><TagPills tags={c.tags} /></td><td><Badge value={c.status} /></td>
             </tr>))}</tbody>

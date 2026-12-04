@@ -3,6 +3,7 @@ import { nowIso } from '../db.js';
 import { branchWhere } from './scope.js';
 import { localDate, shiftSql, tz } from './tz.js';
 import { tierSql } from './loyalty.js';
+import { HEALTHS, healthSql } from './health.js';
 import { currentMonth, monthRange, targetProgress } from './targets.js';
 
 const DAY = 86_400_000;
@@ -197,4 +198,51 @@ export function paymentMix(db, scope, range, branchId = null) {
     `SELECT payment_method, SUM(amount_cents) AS revenue_cents, COUNT(*) AS orders FROM purchases
      WHERE ${bw} AND purchased_at >= ? AND purchased_at < ? GROUP BY payment_method ORDER BY revenue_cents DESC`,
   ).all(...p, range.start, range.end);
+}
+
+// Customers by relationship health (see health.js), always all five buckets so charts never jump.
+export function healthDistribution(db, scope, branchId = null) {
+  const p = [];
+  const bw = branchWhere(scope, 'c.branch_id', p, branchId);
+  const rows = db.prepare(
+    `SELECT ${healthSql('s.last_at', 's.cnt', 'c.registered_at')} AS health, COUNT(*) AS customers
+     FROM customers c LEFT JOIN (SELECT customer_id, COUNT(*) AS cnt, MAX(purchased_at) AS last_at FROM purchases GROUP BY customer_id) s ON s.customer_id = c.id
+     WHERE ${bw} AND c.status = 'active' GROUP BY health`,
+  ).all(...p);
+  const by = new Map(rows.map((r) => [r.health, r.customers]));
+  return HEALTHS.map((h) => ({ health: h.key, label: h.label, customers: by.get(h.key) ?? 0 }));
+}
+
+// Cohort retention: customers grouped by the month they registered; for each following month,
+// the share of the cohort that bought at least once. Last 6 registration months, local calendar.
+export function cohortRetention(db, scope, branchId = null, months = 6) {
+  const shift = shiftSql();
+  const cur = localDate().slice(0, 7);
+  const addMonths = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+  const first = addMonths(cur, -(months - 1));
+  const p1 = [shift];
+  const bw1 = branchWhere(scope, 'c.branch_id', p1, branchId);
+  const sizes = db.prepare(
+    `SELECT strftime('%Y-%m', c.registered_at, ?) AS cm, COUNT(*) AS n FROM customers c WHERE ${bw1} GROUP BY cm HAVING cm >= ?`,
+  ).all(...p1, first);
+  const p2 = [shift, shift];
+  const bw2 = branchWhere(scope, 'c.branch_id', p2, branchId);
+  const buys = db.prepare(
+    `SELECT strftime('%Y-%m', c.registered_at, ?) AS cm, strftime('%Y-%m', p.purchased_at, ?) AS pm, COUNT(DISTINCT c.id) AS n
+     FROM customers c JOIN purchases p ON p.customer_id = c.id WHERE ${bw2} GROUP BY cm, pm HAVING cm >= ?`,
+  ).all(...p2, first);
+  const sizeBy = new Map(sizes.map((r) => [r.cm, r.n]));
+  const buyBy = new Map(buys.map((r) => [`${r.cm}|${r.pm}`, r.n]));
+  const cohorts = [];
+  for (let i = 0; i < months; i++) {
+    const cm = addMonths(first, i);
+    const size = sizeBy.get(cm) ?? 0;
+    const cells = [];
+    for (let k = 0; k <= months - 1 - i; k++) {
+      const bought = buyBy.get(`${cm}|${addMonths(cm, k)}`) ?? 0;
+      cells.push({ offset: k, bought, pct: size ? Math.round((bought / size) * 100) : null });
+    }
+    cohorts.push({ month: cm, size, cells });
+  }
+  return { months, cohorts };
 }

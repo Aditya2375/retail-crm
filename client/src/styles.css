@@ -355,3 +355,27 @@ td { min-width: 11ch; max-width: 44ch; } /* wrap long user text, but never squee
 .table-wrap { max-width: 100%; position: relative; } /* position: the sr-only header spans must be clipped by the scroller, not the page */
 td.actions { max-width: none; } td.actions, td .badge, td .btn { overflow-wrap: normal; }
 @media (max-width: 640px) { .table-wrap > table { min-width: 620px; } }
+
+/* ---- relationship health + cohort heatmap ---- */
+.badge.h-loyal { background: color-mix(in srgb, var(--ok) 12%, transparent); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 25%, transparent); }
+.badge.h-active { background: color-mix(in srgb, var(--blue) 12%, transparent); color: var(--blue); border-color: color-mix(in srgb, var(--blue) 25%, transparent); }
+.badge.h-new { background: color-mix(in srgb, var(--violet) 12%, transparent); color: var(--violet); border-color: color-mix(in srgb, var(--violet) 25%, transparent); }
+.badge.h-at_risk { background: var(--amber-soft); color: var(--amber); border-color: color-mix(in srgb, var(--amber) 30%, transparent); }
+.badge.h-lost { background: var(--danger-soft); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 25%, transparent); }
+.health-bar { display: block; width: 100%; height: 22px; border-radius: 6px; overflow: hidden; background: var(--card-2); }
+.health-bar .hb { stroke: var(--card); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.hb.h-loyal, .dot.h-loyal { fill: var(--ok); background: var(--ok); } .hb.h-active, .dot.h-active { fill: var(--blue); background: var(--blue); }
+.hb.h-new, .dot.h-new { fill: var(--violet); background: var(--violet); } .hb.h-at_risk, .dot.h-at_risk { fill: var(--amber); background: var(--amber); }
+.hb.h-lost, .dot.h-lost { fill: var(--danger); background: var(--danger); }
+.health-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 12px 0 4px; padding: 0; }
+.health-legend a { color: var(--ink); text-decoration: none; display: inline-flex; align-items: baseline; gap: 6px; } .health-legend a:hover { text-decoration: underline; }
+.health-legend .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0; align-self: center; }
+.heatmap th, .heatmap td { text-align: center; } .heatmap th:first-child { text-align: left; }
+.heatmap td.r { text-align: center; font-variant-numeric: tabular-nums; }
+.heatmap td.heat { color: var(--ink); }
+.heatmap td.heat-none { background: repeating-linear-gradient(45deg, transparent 0 6px, var(--card-2) 6px 12px); }
+.heat-0 { background: color-mix(in srgb, var(--accent) 3%, var(--card)); } .heat-1 { background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
+.heat-2 { background: color-mix(in srgb, var(--accent) 13%, var(--card)); } .heat-3 { background: color-mix(in srgb, var(--accent) 18%, var(--card)); }
+.heat-4 { background: color-mix(in srgb, var(--accent) 23%, var(--card)); } .heat-5 { background: color-mix(in srgb, var(--accent) 28%, var(--card)); }
+.heat-6 { background: color-mix(in srgb, var(--accent) 33%, var(--card)); } .heat-7 { background: color-mix(in srgb, var(--accent) 38%, var(--card)); }
+.heat-8 { background: color-mix(in srgb, var(--accent) 43%, var(--card)); } .heat-9 { background: color-mix(in srgb, var(--accent) 48%, var(--card)); }

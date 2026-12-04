@@ -98,4 +98,8 @@ export const TagPills = ({ tags }) => (
   <span>{(tags || []).map((t) => <span key={t.id} className={`tag ${t.color}`}>{t.name}</span>)}</span>
 );
 
+export const HEALTH_LABELS = { loyal: 'Loyal', active: 'Active', new: 'New', at_risk: 'At risk', lost: 'Lost' };
+export const HEALTH_HINT = { loyal: '4+ orders and bought within 45 days', active: 'Activity within 90 days', new: 'Registered in the last 30 days', at_risk: 'Nothing for 91 to 180 days', lost: 'Nothing for over 180 days' };
+export const HealthBadge = ({ health }) => health ? <span className={`badge h-${health}`} title={HEALTH_HINT[health]}>{HEALTH_LABELS[health]}</span> : null;
+
 export const TierBadge = ({ tier }) => tier ? <span className={`badge ${tier}`}>{tier}</span> : null;
