@@ -144,3 +144,15 @@ test('win-back skips healthy customers and the audit log records created, not ju
   assert.equal(meta.created, slip.length);
   assert.equal(meta.matched, ids.length);
 });
+
+test('demo accounts are listed only when SEED_DEMO=true', async () => {
+  const before = process.env.SEED_DEMO;
+  delete process.env.SEED_DEMO;
+  assert.deepEqual((await fetch(`${S.base}/api/auth/demo-accounts`).then((r) => r.json())).accounts, []);
+  process.env.SEED_DEMO = 'true';
+  const r = await fetch(`${S.base}/api/auth/demo-accounts`).then((x) => x.json());
+  if (before === undefined) delete process.env.SEED_DEMO; else process.env.SEED_DEMO = before;
+  assert.equal(r.accounts.filter((a) => a.role === 'manager').length, 5);
+  assert.equal(r.accounts.filter((a) => a.role === 'admin').length, 1);
+  assert.ok(r.accounts.every((a) => a.email.endsWith('@retailchain.test')));
+});

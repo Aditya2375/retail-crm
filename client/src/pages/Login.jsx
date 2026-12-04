@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { takeSessionExpired, useAuth } from '../auth.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { Field } from '../components/ui.jsx';
+import { api } from '../api.js';
 
 export default function Login({ portal }) {
   const { login, user, ready } = useAuth();
@@ -12,6 +13,8 @@ export default function Login({ portal }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [demo, setDemo] = useState([]);
+  useEffect(() => { api('/api/auth/demo-accounts').then((r) => setDemo(r.accounts.filter((a) => a.role === portal))).catch(() => {}); }, [portal]);
   useEffect(() => { if (takeSessionExpired()) toast('Your session has expired. Please sign in again.', 'error'); }, [toast]);
   if (ready && user) return <Navigate to={user.must_change_password ? '/change-password' : `/${user.role}`} replace />;
   const submit = async (e) => {
@@ -32,6 +35,13 @@ export default function Login({ portal }) {
         <Field label="Email">{(id) => <input id={id} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />}</Field>
         <Field label="Password">{(id) => <input id={id} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />}</Field>
         <button className="btn primary block" disabled={busy || !email || !password}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        {demo.length > 0 && (
+          <div className="demo-box">
+            <span className="nba-label">Demo accounts (synthetic data)</span>
+            <div className="demo-chips">{demo.map((a) => <button type="button" key={a.email} className="chip-btn" onClick={() => { setEmail(a.email); setPassword(a.password); }} title={a.email}>{a.branch || 'Chain admin'}</button>)}</div>
+            <span className="muted small">Pick one to fill the form, then press Sign in.</span>
+          </div>
+        )}
         <p className="muted small"><Link to={portal === 'admin' ? '/manager/login' : '/admin/login'}>{portal === 'admin' ? 'Branch manager? Sign in here' : 'Administrator? Sign in here'}</Link></p>
       </form>
     </main>

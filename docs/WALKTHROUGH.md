@@ -136,3 +136,13 @@ Reports and Dashboard show a health bar (Loyal, Active, New, At risk, Lost); eac
 - The catalogue is inventory-light by design: it knows price and availability, not stock counts.
 - CSV import is paste-based (no file picker) and capped at a few thousand rows per paste; a real migration would stream a file.
 - Dark mode is per browser (localStorage), not synced to the account.
+
+## 10. Reviewer logins (synthetic data only)
+| Role | Branch | Email | Password |
+|---|---|---|---|
+| Admin | whole chain | admin@retailchain.test | Admin#Demo2026 |
+| Manager 1 | Indiranagar Flagship (Bengaluru) | manager1@retailchain.test | Manager#Demo2026 |
+| Manager 2 | Koramangala Store (Bengaluru) | manager2@retailchain.test | Manager#Demo2026 |
+| Manager 3 | Connaught Place Store (Delhi) | manager3@retailchain.test | Manager#Demo2026 |
+| Manager 4 | Bandra Store (Mumbai) | manager4@retailchain.test | Manager#Demo2026 |
+| Manager 5 | Banjara Hills Store (Hyderabad) | manager5@retailchain.test | Manager#Demo2026 |

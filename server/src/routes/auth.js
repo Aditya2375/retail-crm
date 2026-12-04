@@ -6,6 +6,7 @@ import { dummyHash, hashPassword, randomToken, sha256, verifyPassword } from '..
 import { authenticate, clearSessionCookie, csrfGuard, setSessionCookie } from '../middleware/index.js';
 import { email, parse, password } from '../validation.js';
 import { audit } from '../audit.js';
+import { DEMO } from '../seed.js';
 
 const loginSchema = z.strictObject({ email, password: z.string().min(1).max(128) });
 const changeSchema = z.strictObject({ current_password: z.string().min(1).max(128), new_password: password });
@@ -78,6 +79,15 @@ export function authRouter(db, config) {
   };
   r.post('/admin/login', login('admin'));
   r.post('/manager/login', login('manager'));
+
+  // Demo hosting only (SEED_DEMO=true): list the synthetic logins so a visitor can try each role.
+  // On a real installation this returns an empty list and no credential is ever exposed.
+  r.get('/demo-accounts', (_req, res) => {
+    if (process.env.SEED_DEMO !== 'true') return res.json({ accounts: [] });
+    const rows = db.prepare(`SELECT u.role, u.email, b.name AS branch FROM users u LEFT JOIN branches b ON b.id = u.branch_id
+                             WHERE u.email LIKE '%@retailchain.test' ORDER BY u.role, u.id`).all();
+    res.json({ accounts: rows.map((u) => ({ role: u.role, email: u.email, branch: u.branch, password: u.role === 'admin' ? DEMO.admin.password : DEMO.managerPassword })) });
+  });
 
   r.get('/me', auth, (req, res) => res.json(publicUser(req.user, req.session.csrf)));
 

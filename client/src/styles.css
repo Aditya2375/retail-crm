@@ -385,3 +385,20 @@ td.actions { max-width: none; } td.actions, td .badge, td .btn { overflow-wrap: 
 .nba-label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
 .nba.h-loyal { border-left-color: var(--ok); } .nba.h-active { border-left-color: var(--blue); } .nba.h-new { border-left-color: var(--violet); }
 .nba.h-at_risk { border-left-color: var(--amber); } .nba.h-lost { border-left-color: var(--danger); }
+
+.demo-box { border: 1px dashed var(--line); border-radius: 8px; padding: 10px 12px; margin: 14px 0 4px; display: flex; flex-direction: column; gap: 8px; background: var(--card-2); }
+.demo-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-btn { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+.chip-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Wide tables scroll sideways on phones: a soft edge shadow shows when there is more to see. */
+@media (max-width: 760px) {
+  .table-wrap {
+    background:
+      linear-gradient(to right, var(--card) 30%, transparent) left center / 32px 100% no-repeat local,
+      linear-gradient(to left, var(--card) 30%, transparent) right center / 32px 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, .22), transparent) left center / 12px 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, .22), transparent) right center / 12px 100% no-repeat scroll;
+  }
+  .table-wrap table td, .table-wrap table th { background-color: transparent; }
+}

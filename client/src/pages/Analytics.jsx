@@ -4,7 +4,7 @@ import { api, qs } from '../api.js';
 import { AcquisitionChart, RevenueChart } from '../components/Charts.jsx';
 import { useFetch } from '../components/hooks.js';
 import { Empty, ErrorBox, Spinner, StatCard, Badge, Progress, TierBadge, HEALTH_LABELS, HEALTH_HINT } from '../components/ui.jsx';
-import { daysAgoStr, label, money, moneyWhole, num, todayStr } from '../format.js';
+import { date, daysAgoStr, label, money, moneyWhole, num, todayStr } from '../format.js';
 
 const HEALTH_ORDER = ['loyal', 'active', 'new', 'at_risk', 'lost'];
 
@@ -89,6 +89,7 @@ export default function Analytics({ portal, mode }) {
   const tiers = useFetch(run('tiers'), [from, to, branch]);
   const health = useFetch(() => api(`${base}/reports/health${qs({ branch_id: admin ? branch : '' })}`), [base, admin, branch]);
   const cohorts = useFetch(() => (detailed ? api(`${base}/reports/cohorts${qs({ branch_id: admin ? branch : '' })}`) : Promise.resolve(null)), [base, admin, branch, detailed]);
+  const queue = useFetch(() => (detailed ? Promise.resolve(null) : api(`${base}/customers${qs({ health: 'at_risk', status: 'active', sort: 'total_spent', dir: 'desc', pageSize: 5, branch_id: admin ? branch : '' })}`)), [base, detailed, admin, branch]);
   const topProds = useFetch(run('top-products'), [from, to, branch]);
   const perf = useFetch(() => (admin && !rangeBad ? api(`/api/admin/reports/branches${qs({ from, to })}`) : Promise.resolve(null)), [admin, from, to]);
 
@@ -147,6 +148,19 @@ export default function Analytics({ portal, mode }) {
         <div className="card-head"><h2>Relationship health</h2><span className="muted small">Active customers, by recency and frequency</span></div>
         {health.data ? <HealthBar rows={health.data.data} portal={portal} /> : <Spinner />}
       </section>
+
+      {!detailed && queue.data && queue.data.data.length > 0 && (
+        <section className="card">
+          <div className="card-head"><h2>Win-back queue</h2><span className="muted small">At-risk customers with the most spend to win back</span></div>
+          <div className="table-wrap" tabIndex={0}><table>
+            <thead><tr><th>Customer</th><th className="r">Lifetime spend</th><th>Last purchase</th></tr></thead>
+            <tbody>{queue.data.data.map((c) => (
+              <tr key={c.id}><td><Link to={`/${portal}/customers/${c.id}`}>{c.name}</Link></td><td className="r">{money(c.total_spent_cents)}</td><td>{c.last_purchase_at ? date(c.last_purchase_at) : 'Never'}</td></tr>
+            ))}</tbody>
+          </table></div>
+          <p className="muted small"><Link to={`/${portal}/customers?health=at_risk&status=active`}>See all {queue.data.total} at-risk customers</Link>, then select them and use Win-back call.</p>
+        </section>
+      )}
 
       {detailed && (
         <section className="card">
