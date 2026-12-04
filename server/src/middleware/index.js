@@ -112,6 +112,6 @@ export function errorHandler(config) {
     }
     const id = crypto.randomUUID();
     console.error(`[${id}]`, req.method, req.path, err);
-    res.status(500).json({ error: { code: 'INTERNAL', message: 'Something went wrong', ...(config.env === 'production' ? {} : {}), reference: id } });
+    res.status(500).json({ error: { code: 'INTERNAL', message: 'Something went wrong', reference: id } });
   };
 }

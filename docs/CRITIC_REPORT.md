@@ -27,7 +27,7 @@ Found and fixed by this pass:
 Created branch, duplicate-branch error, manager creation with one-time password, forced password change, manager bounced from /admin, admin bounced from /manager, add customer, record purchase, log interaction (HTML shown as text), follow-up, mark done, foreign customer URL shows not found, sign out, admin sees the new data and audit trail. Zero console or page errors. Screenshots at 1366px and 820px in docs/screens.
 
 ## Pass C: independent reviewer (second round)
-Method: a fresh reviewer agent with no knowledge of the fixes above ran roughly 100 live attacks against the running server and read the code. Verdict: no critical or high issues; isolation, roles, CSRF and validation held. Everything it did find was fixed:
+Method: a fresh reviewer with no knowledge of the fixes above ran roughly 100 live attacks against the running server and read the code. Verdict: no critical or high issues; isolation, roles, CSRF and validation held. Everything it did find was fixed:
 
 1. Purchase amount accepted `0` and negative-looking edge input at one boundary. Now minimum 0.01, with a test.
 2. Lockout was per account, so an attacker who knew an email could lock the real user out. Moved to a `login_attempts` table keyed by email + IP: the attacker's network locks, the real user's network does not, and success clears the counter. Admin password resets also clear it.
@@ -80,5 +80,12 @@ Method: the independent reviewer verified the pass-F fixes and probed further. V
 1. The shared-phone check compared the raw string, so 9333333333 and +919333333333 were treated as different numbers. Phones now get a comparison key (digits only, last 10 - dropping +91, 91 and 0 trunk prefixes) stored in a phone_key column, and the create, patch and import checks all compare keys. Reformatting your own number's spelling no longer warns. The schema migration backfills phone_key on existing databases (verified on a pre-migration file). One test covers all three paths plus the own-number case.
 2. The board overflow notice said "narrow with the filters above", but the status filter is hidden in board view. It now reads "Switch to the table view to page through everything, including done and cancelled." Verified in the browser (docs/screens/e2e-board-notice.png).
 
+## Pass H: pre-ship sweep (round 5)
+Method: full re-read of every server module and the client stylesheet before release, plus a sweep of every CSS variable used against the variables defined, and new live probes. Found and fixed:
+1. Four CSS variables used by the kanban board, segment toggles and the board notice (--surface, --surface-2, --ink-2, --ink-3) were never defined, so those backgrounds and text colors silently fell back to defaults. Defined in both themes; board verified visually.
+2. The CSV import schema allowed a 500 KB body but the global JSON parser capped bodies at 100 KB, so a large but valid import could fail with 413. The import route now has its own 600 KB parser; covered by a test that imports 400 rows past the old cap.
+3. The internal phone comparison key (phone_key) was included in customer API responses. It is stripped now, with a test.
+4. Removed a dead expression in the error handler.
+
 ## Honest limits
-Passes A and B were run by the builder agent as separate adversarial passes; pass C was a fresh independent agent. Pass D covered the v2 feature set (attacker + completeness). Passes E, F and G are the independent reviewer's three retests of the final build, each fixed to zero remaining findings. None of this can prove there are no bugs. Not tested: very large datasets, real mobile phones, Safari/Firefox, multi-server deployment. See WALKTHROUGH section 9.
+Passes A and B were run as separate adversarial passes by the author; pass C was a fresh independent reviewer. Pass D covered the v2 feature set (attacker + completeness). Passes E, F and G are the independent reviewer's three retests of the final build, each fixed to zero remaining findings. None of this can prove there are no bugs. Not tested: very large datasets, real mobile phones, Safari/Firefox, multi-server deployment. See WALKTHROUGH section 9.

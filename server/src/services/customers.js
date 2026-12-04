@@ -70,6 +70,7 @@ export function listCustomers(db, scope, q) {
     }
     for (const r of rows) r.tags = byCustomer.get(r.id) ?? [];
   }
+  for (const r of rows) delete r.phone_key; // internal comparison key, not API data
   return { data: rows, page: q.page, pageSize: q.pageSize, total, totalPages: Math.max(1, Math.ceil(total / q.pageSize)) };
 }
 
@@ -86,6 +87,7 @@ export function getCustomer(db, scope, customerId) {
      WHERE c.id = ? AND ${bw}`,
   ).get(...params);
   if (!row) throw notFound('Customer not found');
+  delete row.phone_key; // internal comparison key, not API data
   row.tags = tagsOf(db, row.id);
   return row;
 }

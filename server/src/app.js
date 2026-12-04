@@ -24,6 +24,9 @@ export function createApp(overrides = {}) {
 
   app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'"], imgSrc: ["'self'", 'data:'], objectSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"] } } }));
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+  // The CSV import body is allowed to be bigger than a normal API call (schema caps the
+  // text at 500 KB), so it gets its own parser first; express.json skips an already-read body.
+  app.use('/api/:portal/customers/import', express.json({ limit: '600kb' }));
   app.use('/api', express.json({ limit: '100kb' }));
   app.use('/api', originGuard(config));
 

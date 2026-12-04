@@ -248,6 +248,25 @@ test('CSV import applies the shared-phone guard as a row error', async () => {
   assert.match(r.body.errors[1].message, /Phone already used/);
 });
 
+test('CSV import accepts a body larger than the default 100kb JSON cap', async () => {
+  // 500 valid rows with long notes push the request past 100 KB; it must not 413.
+  const pad = 'x'.repeat(280);
+  const rows = ['name,phone,notes'];
+  for (let i = 0; i < 400; i++) rows.push(`Bulk Imp ${i},97${String(10000000 + i)},${pad}`);
+  const r = await m1.post('/api/manager/customers/import', { csv_text: rows.join('\n') });
+  assert.equal(r.status, 200, 'large import body is accepted');
+  assert.equal(r.body.created, 400);
+  assert.equal(r.body.errors.length, 0);
+});
+
+test('phone_key never leaks into API responses', async () => {
+  const list = await m1.get('/api/manager/customers?pageSize=5');
+  assert.equal(list.status, 200);
+  for (const c of list.body.data) assert.ok(!('phone_key' in c), 'list rows hide phone_key');
+  const one = await m1.get(`/api/manager/customers/${list.body.data[0].id}`);
+  assert.ok(!('phone_key' in one.body), 'detail hides phone_key');
+});
+
 test('shared phone in one branch: warned with 409, explicit allow_shared_phone confirms', async () => {
   const first = await m1.post('/api/manager/customers', { name: 'Phone Owner', phone: '9000000001' });
   assert.equal(first.status, 201);
