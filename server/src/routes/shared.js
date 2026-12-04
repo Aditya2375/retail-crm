@@ -13,11 +13,11 @@ import * as search from '../services/search.js';
 import * as notifications from '../services/notifications.js';
 
 const customerBase = {
-  name: v.requiredText(1, 120),
+  name: v.singleText(1, 120),
   email: v.optEmail,
   phone: v.optPhone,
   address: v.optText(300),
-  city: v.optText(80),
+  city: v.optSingle(80),
   notes: v.optText(2000),
   status: z.enum(['active', 'inactive']),
   registered_at: v.pastDateTime,
@@ -42,7 +42,7 @@ const interactionSchema = z.strictObject({
 });
 const followupBase = {
   kind: z.enum(['follow_up', 'inquiry']),
-  title: v.requiredText(1, 200),
+  title: v.singleText(1, 200),
   details: v.optText(2000),
   priority: z.enum(['low', 'medium', 'high']),
   due_at: v.optDateTime,
@@ -110,10 +110,10 @@ export function sharedRouter(db, { isAdmin, scopeOf }) {
   });
 
   const importRow = z.strictObject({
-    name: v.requiredText(1, 120),
+    name: v.singleText(1, 120),
     email: v.optEmail,
     phone: v.optPhone,
-    city: v.optText(80),
+    city: v.optSingle(80),
     address: v.optText(300),
     notes: v.optText(2000),
     registered_at: v.optPastDateTime,
@@ -264,7 +264,7 @@ export function sharedRouter(db, { isAdmin, scopeOf }) {
   // ---- tags (both roles read and create; admin renames/deletes in admin.js) ----
   r.get('/tags', (req, res) => res.json({ data: tags.listTags(db, scopeOf(req)) }));
   r.post('/tags', (req, res) => {
-    const b = v.parse(z.strictObject({ name: v.requiredText(1, 40), color: v.tagColor.optional() }), req.body);
+    const b = v.parse(z.strictObject({ name: v.singleText(1, 40), color: v.tagColor.optional() }), req.body);
     const { tag, created } = tags.createTag(db, b, req.user);
     if (created) audit(db, req, 'tag.created', 'tag', tag.id, { name: tag.name });
     res.status(created ? 201 : 200).json(tag);

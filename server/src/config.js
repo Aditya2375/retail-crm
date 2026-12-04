@@ -18,7 +18,7 @@ export const defaultConfig = {
   maxFailedLogins: 5,
   lockoutMs: 15 * 60_000,
   rateLimit: env.NODE_ENV !== 'test',
-  loginRateLimitPerWindow: 30,
+  loginRateLimitPerWindow: 100,
   apiRateLimitPerMinute: 900,
   // scrypt cost (N). Stored inside every hash, so it can be raised later without breaking old hashes.
   scryptN: Number(env.SCRYPT_N) || 16384,

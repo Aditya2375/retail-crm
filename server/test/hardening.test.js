@@ -61,3 +61,26 @@ test('ids with leading zeros, signs or exponents do not resolve', async () => {
   }
   assert.equal((await m.get(`/api/manager/customers?tag_id=001`)).status, 400);
 });
+
+test('single-line fields strip invisible characters, collapse spaces and refuse line breaks', async () => {
+  const m = await managerClient(S.base, 1);
+  const mk = (extra) => m.post('/api/manager/customers', { email: `s${Math.random().toString(36).slice(2)}@example.com`, ...extra });
+  const ok = await mk({ name: 'Asha\u200B  \uFEFFVerma\u00AD', city: ' Pune\u200D ' });
+  assert.equal(ok.status, 201);
+  assert.equal(ok.body.name, 'Asha Verma');
+  assert.equal(ok.body.city, 'Pune');
+  assert.equal((await mk({ name: 'Asha\nVerma' })).status, 400);
+  assert.equal((await mk({ name: 'Asha\tVerma' })).status, 400);
+  assert.equal((await mk({ name: 'Asha Verma', city: 'Pu\rne' })).status, 400);
+  assert.equal((await mk({ name: '\u200B\u200C' })).status, 400, 'only invisible characters is empty');
+  const imp = await m.post('/api/manager/customers/import', { csv_text: 'name,email\n"Bad\nName",bn@example.com\nGood\u200B Name,gn@example.com\n' });
+  assert.equal(imp.status, 200);
+  assert.equal(imp.body.created, 1);
+  assert.equal(imp.body.errors.length, 1);
+});
+
+test('login rate limit ignores successful logins', async () => {
+  const R = await startServer({ rateLimit: true, loginRateLimitPerWindow: 3 });
+  for (let i = 0; i < 6; i++) assert.equal((await new Client(R.base).login('admin', DEMO.admin.email, DEMO.admin.password)).status, 200);
+  await R.close();
+});

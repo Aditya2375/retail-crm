@@ -221,6 +221,7 @@ td.actions { white-space: nowrap; text-align: right; } td.actions .btn { margin-
 .palette-group { padding: 8px 10px 4px; }
 .palette-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 0; padding: 9px 10px; border-radius: 8px; cursor: pointer; font: inherit; color: var(--ink); }
 .palette-item.active, .palette-item:hover { background: var(--accent-soft); }
+.palette-item span, .palette-item .pi-title { overflow-wrap: anywhere; min-width: 0; }
 .palette-item .pi-sub { color: var(--muted); font-size: .8rem; margin-left: auto; text-align: right; }
 .palette-foot { border-top: 1px solid var(--line); padding: 8px 14px; display: flex; gap: 14px; color: var(--muted); font-size: .76rem; }
 

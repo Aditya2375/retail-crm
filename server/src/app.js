@@ -33,8 +33,8 @@ export function createApp(overrides = {}) {
 
   if (config.rateLimit) {
     app.use('/api', rateLimit({ windowMs: 60_000, limit: config.apiRateLimitPerMinute, standardHeaders: true, legacyHeaders: false, message: { error: { code: 'RATE_LIMITED', message: 'Too many requests' } } }));
-    app.use('/api/auth/admin/login', rateLimit({ windowMs: 15 * 60_000, limit: config.loginRateLimitPerWindow, standardHeaders: true, legacyHeaders: false, message: { error: { code: 'RATE_LIMITED', message: 'Too many login attempts, try again later' } } }));
-    app.use('/api/auth/manager/login', rateLimit({ windowMs: 15 * 60_000, limit: config.loginRateLimitPerWindow, standardHeaders: true, legacyHeaders: false, message: { error: { code: 'RATE_LIMITED', message: 'Too many login attempts, try again later' } } }));
+    app.use('/api/auth/admin/login', rateLimit({ windowMs: 15 * 60_000, limit: config.loginRateLimitPerWindow, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false, message: { error: { code: 'RATE_LIMITED', message: 'Too many login attempts, try again later' } } }));
+    app.use('/api/auth/manager/login', rateLimit({ windowMs: 15 * 60_000, limit: config.loginRateLimitPerWindow, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false, message: { error: { code: 'RATE_LIMITED', message: 'Too many login attempts, try again later' } } }));
   }
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));

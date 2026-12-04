@@ -10,6 +10,21 @@ export const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u008
 export const noControl = (s) => !CONTROL_CHARS.test(s);
 const NO_CONTROL_MSG = 'Remove control characters from this text';
 
+// Single-line fields (names, cities, titles, tags): zero-width characters (ZWSP, ZWNJ, ZWJ,
+// directional marks, soft hyphen, BOM) are stripped, and tab/newline are rejected, so a pasted
+// multiline or invisible string can never slip into a one-line field. Other whitespace collapses.
+const INVISIBLE = /[\u200B-\u200F\u00AD\uFEFF]/g;
+const NEWLINES = /[\t\n\r]/;
+const singleLine = (min, max) =>
+  z.string()
+    .transform((s) => s.replace(INVISIBLE, ''))
+    .refine((s) => !NEWLINES.test(s), 'This field is a single line')
+    .transform((s) => s.replace(/\s+/g, ' ').trim())
+    .pipe(z.string().min(min).max(max).refine(noControl, NO_CONTROL_MSG));
+
+export const singleText = singleLine;
+export const optSingle = (max) => z.preprocess(emptyToNull, singleLine(1, max).nullable().optional());
+
 export const optText = (max) =>
   z.preprocess(emptyToNull, z.string().trim().max(max).refine(noControl, NO_CONTROL_MSG).nullable().optional());
 

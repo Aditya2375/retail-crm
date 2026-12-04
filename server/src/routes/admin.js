@@ -10,10 +10,11 @@ import * as tags from '../services/tags.js';
 import * as targets from '../services/targets.js';
 
 const branchBase = {
-  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{2,12}$/, '2-12 letters, digits or dashes'),
-  name: v.requiredText(2, 120),
+  // zero-width characters stripped before trim/case, then the usual shape check
+code: z.string().transform((s) => s.replace(/[\u200B-\u200F\u00AD\uFEFF]/g, '').trim().toUpperCase()).pipe(z.string().regex(/^[A-Z0-9-]{2,12}$/, '2-12 letters, digits or dashes')),
+  name: v.singleText(2, 120),
   address: v.optText(300),
-  city: v.requiredText(1, 80),
+  city: v.singleText(1, 80),
   phone: v.optPhone,
   status: z.enum(['active', 'inactive']).default('active'),
 };
@@ -21,13 +22,13 @@ const createBranch = z.strictObject(branchBase);
 const patchBranch = v.nonEmptyPatch(z.strictObject({ ...branchBase, status: z.enum(['active', 'inactive']) }));
 
 const createManager = z.strictObject({
-  name: v.requiredText(2, 100),
+  name: v.singleText(2, 100),
   email: v.email,
   branch_id: z.preprocess((x) => (x === '' ? null : x), v.id.nullable().optional()),
   password: v.password.optional(),
 });
 const patchManager = v.nonEmptyPatch(z.strictObject({
-  name: v.requiredText(2, 100),
+  name: v.singleText(2, 100),
   email: v.email,
   branch_id: z.preprocess((x) => (x === '' ? null : x), v.id.nullable()),
   active: z.boolean(),
@@ -162,9 +163,9 @@ export function adminCoreRouter(db, config) {
 
   // ---------------- products (chain-wide catalogue) ----------------
   const productBase = {
-    sku: z.string().trim().regex(/^[A-Za-z0-9-]{2,40}$/, '2-40 letters, digits or dashes'),
-    name: v.requiredText(1, 120),
-    category: v.optText(60),
+    sku: v.singleText(2, 40).pipe(z.string().regex(/^[A-Za-z0-9-]{2,40}$/, '2-40 letters, digits or dashes')),
+    name: v.singleText(1, 120),
+    category: v.optSingle(60),
     price: v.amount, // a catalogue product must cost something (0.01 minimum), unlike a target which may be 0
   };
   r.post('/products', (req, res) => {
@@ -183,7 +184,7 @@ export function adminCoreRouter(db, config) {
   // ---------------- tags (vocabulary admin) ----------------
   r.patch('/tags/:id', (req, res) => {
     const id = v.idParam(req.params.id);
-    const patch = v.parse(v.nonEmptyPatch(z.strictObject({ name: v.requiredText(1, 40), color: v.tagColor })), req.body);
+    const patch = v.parse(v.nonEmptyPatch(z.strictObject({ name: v.singleText(1, 40), color: v.tagColor })), req.body);
     const t = tags.updateTag(db, id, patch);
     audit(db, req, 'tag.updated', 'tag', id, { fields: Object.keys(patch) });
     res.json(t);
