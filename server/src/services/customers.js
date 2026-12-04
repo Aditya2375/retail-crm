@@ -1,4 +1,4 @@
-import { badRequest, conflict, notFound } from '../errors.js';
+import { AppError, badRequest, conflict, notFound } from '../errors.js';
 import { nowIso } from '../db.js';
 import { branchWhere } from './scope.js';
 import { tierSql } from './loyalty.js';
@@ -89,6 +89,20 @@ export function getCustomer(db, scope, customerId) {
   return row;
 }
 
+// Phone numbers are deliberately NOT unique (families share a number), but a duplicate
+// inside one branch is almost always a data-entry mistake, so it needs an explicit
+// "save anyway" from the user (allow_shared_phone) instead of passing silently.
+function assertPhoneFree(db, branchId, phone, allow, excludeId = null) {
+  if (!phone || allow) return;
+  const other = db.prepare(
+    `SELECT id, name FROM customers WHERE branch_id = ? AND phone = ? AND id != COALESCE(?, -1) LIMIT 1`,
+  ).get(branchId, phone, excludeId);
+  if (other) {
+    throw new AppError(409, 'PHONE_SHARED', `Another customer in this branch already uses this phone: ${other.name}`,
+      { phone: `Already used by ${other.name}. Save anyway only if this is intentional.` });
+  }
+}
+
 export function createCustomer(db, scope, user, body) {
   const branchId = scope.isAdmin ? body.branch_id : scope.branchId;
   if (!branchId) throw badRequest('branch_id is required');
@@ -96,6 +110,7 @@ export function createCustomer(db, scope, user, body) {
   if (!branch) throw badRequest('Unknown branch', { branch_id: 'Unknown branch' });
   if (branch.status !== 'active') throw badRequest('Branch is inactive', { branch_id: 'Branch is inactive' });
   if (!body.email && !body.phone) throw badRequest('Provide an email or a phone number', { email: 'Email or phone is required', phone: 'Email or phone is required' });
+  assertPhoneFree(db, branchId, body.phone, body.allow_shared_phone);
   const now = nowIso();
   try {
     const r = db.prepare(
@@ -114,6 +129,9 @@ export function updateCustomer(db, scope, customerId, patch) {
   const existing = getCustomer(db, scope, customerId);
   const merged = { ...existing, ...patch };
   if (!merged.email && !merged.phone) throw badRequest('A customer needs an email or a phone number', { email: 'Email or phone is required' });
+  if (patch.phone !== undefined && patch.phone !== existing.phone) {
+    assertPhoneFree(db, existing.branch_id, patch.phone, patch.allow_shared_phone, customerId);
+  }
   if (patch.registered_at) {
     const first = db.prepare('SELECT MIN(purchased_at) AS m FROM purchases WHERE customer_id = ?').get(customerId).m;
     if (first && patch.registered_at.slice(0, 10) > first.slice(0, 10)) {
@@ -173,6 +191,9 @@ export function addPurchase(db, scope, user, customerId, b) {
     });
     amount = items.reduce((a, i) => a + i.qty * i.unit_price_cents, 0);
     if (amount <= 0) throw badRequest('The items add up to zero', { items: 'Total is zero' });
+    // Same ceiling as a manual amount (10,000,000 rupees in cents), so the items path
+    // cannot exceed what the manual path allows.
+    if (amount > 1_000_000_000) throw badRequest('The items total is too large', { items: 'Total exceeds the maximum of 10000000.00' });
     if (!description) description = items.map((i) => `${i.qty} × ${i.name}`).join(', ').slice(0, 300);
   }
 

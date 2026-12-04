@@ -78,7 +78,7 @@ export default function Followups({ portal }) {
   const [page, setPage] = useState(1);
   const [view, setView] = useState('board');
   const [edit, setEdit] = useState(null);
-  const params = view === 'board' ? { ...f, page: 1, pageSize: 100 } : { ...f, page, pageSize: 25 };
+  const params = view === 'board' ? { ...f, status: '', page: 1, pageSize: 100 } : { ...f, page, pageSize: 25 };
   const { data, error, loading, reload } = useFetch(() => api(`/api/${portal}/followups${qs(params)}`), [JSON.stringify(params)]);
   const branches = useFetch(() => (admin ? api('/api/admin/branches') : Promise.resolve(null)), [admin]);
   const set = (k, v) => { setF({ ...f, [k]: v }); setPage(1); };
@@ -100,7 +100,7 @@ export default function Followups({ portal }) {
         </div>
       </div>
       <div className="filters">
-        <label>Status <select value={f.status} onChange={(e) => set('status', e.target.value)}><option value="active">Open / in progress</option><option value="">All</option><option value="done">Done</option><option value="cancelled">Cancelled</option></select></label>
+        {view === 'table' && <label>Status <select value={f.status} onChange={(e) => set('status', e.target.value)}><option value="active">Open / in progress</option><option value="">All</option><option value="done">Done</option><option value="cancelled">Cancelled</option></select></label>}
         <label>Kind <select value={f.kind} onChange={(e) => set('kind', e.target.value)}><option value="">Both</option><option value="follow_up">Follow-ups</option><option value="inquiry">Inquiries</option></select></label>
         <label>Priority <select value={f.priority} onChange={(e) => set('priority', e.target.value)}><option value="">Any</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
         {admin && <label>Branch <select value={f.branch_id} onChange={(e) => set('branch_id', e.target.value)}><option value="">All</option>{branches.data?.data.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}

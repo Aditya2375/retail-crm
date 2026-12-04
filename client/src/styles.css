@@ -5,8 +5,8 @@
    ========================================================================== */
 :root {
   --paper: #f6f4ef; --card: #fffdf9; --card-2: #fbf9f4; --ink: #201d17; --muted: #6f6959; --line: #e4dfd2;
-  --accent: #0e5c4a; --accent-strong: #0a4638; --accent-soft: #e3efe9; --accent-ink: #0e5c4a;
-  --amber: #b4560b; --amber-soft: #f9ecdc; --danger: #a83a2a; --danger-soft: #f8e4e0; --ok: #2c6e49;
+  --accent: #0e5c4a; --accent-strong: #0a4638; --accent-soft: #e3efe9; --accent-ink: #0e5c4a; --accent-2: #b3581d;
+  --amber: #b4560b; --amber-soft: #f9ecdc; --warn: #b4560b; --danger: #a83a2a; --danger-soft: #f8e4e0; --ok: #2c6e49;
   --nav: #1e1c16; --nav-ink: #cdc7b8; --nav-line: #35321f;
   --violet: #6d4fa3; --blue: #2f5d8a; --teal: #0f766e; --pink: #b0437a; --red: #a83a2a; --green: #2c6e49; --slate: #5b6472;
   --shadow: 0 1px 2px rgba(32,29,23,.05), 0 4px 14px rgba(32,29,23,.06);
@@ -18,8 +18,8 @@
 }
 [data-theme="dark"] {
   --paper: #171512; --card: #211e19; --card-2: #27231d; --ink: #ece7da; --muted: #a29a86; --line: #383329;
-  --accent: #4cc2a0; --accent-strong: #6fd4b6; --accent-soft: #22362f; --accent-ink: #8ad8bd;
-  --amber: #e09543; --amber-soft: #3a2d1c; --danger: #e07a63; --danger-soft: #3d241f; --ok: #6fbf8f;
+  --accent: #4cc2a0; --accent-strong: #6fd4b6; --accent-soft: #22362f; --accent-ink: #8ad8bd; --accent-2: #e0a458;
+  --amber: #e09543; --amber-soft: #3a2d1c; --warn: #e09543; --danger: #e07a63; --danger-soft: #3d241f; --ok: #6fbf8f;
   --nav: #12100d; --nav-ink: #b3ac99; --nav-line: #2c2820;
   --violet: #b39ddb; --blue: #82b4e0; --teal: #5bc0b5; --pink: #e08ab8; --red: #e07a63; --green: #6fbf8f; --slate: #9aa3b2;
   --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 14px rgba(0,0,0,.35);
@@ -267,6 +267,7 @@ td.actions { white-space: nowrap; text-align: right; } td.actions .btn { margin-
 
 /* ---- print ---- */
 @media print {
+  body:has(> .print-portal) #root { display: none !important; }
   .sidebar, .topbar, .toasts, .no-print, .tabs .btn, td.actions, th.actions, .pager { display: none !important; }
   .modal-backdrop { position: static; background: none; padding: 0; }
   .modal { box-shadow: none; border: 0; max-height: none; overflow: visible; width: 100%; margin: 0; }
@@ -323,3 +324,6 @@ td.actions { white-space: nowrap; text-align: right; } td.actions .btn { margin-
 .target-card { margin: 14px 0 0; }
 .target-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .target-head h2 { margin: 0 0 10px; }
+
+.warn-box { border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); background: var(--amber-soft); color: var(--ink); border-radius: 10px; padding: 10px 14px; font-size: .9rem; margin: 4px 0 12px; }
+.warn-box .warn-actions { margin-top: 8px; }

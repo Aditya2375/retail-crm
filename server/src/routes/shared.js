@@ -71,9 +71,10 @@ export function sharedRouter(db, { isAdmin, scopeOf }) {
     ...customerBase,
     status: customerBase.status.optional(),
     registered_at: v.optPastDateTime,
+    allow_shared_phone: z.literal(true).optional(),
     ...(isAdmin ? { branch_id: v.id } : {}),
   });
-  const patchCustomer = v.nonEmptyPatch(z.strictObject(customerBase));
+  const patchCustomer = v.nonEmptyPatch(z.strictObject({ ...customerBase, allow_shared_phone: z.literal(true).optional() }));
 
   const listQuery = z.object({
     ...v.pagination,

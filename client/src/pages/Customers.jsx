@@ -14,17 +14,22 @@ export function CustomerForm({ portal, initial, branches, onSaved, onClose }) {
     city: initial?.city ?? '', notes: initial?.notes ?? '', status: initial?.status ?? 'active', branch_id: '', registered_at: initial?.registered_at?.slice(0, 10) ?? '',
   });
   const [errors, setErrors] = useState({}); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
+  const [phoneWarn, setPhoneWarn] = useState('');
   const toast = useToast();
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const submit = async (e) => {
+  const set = (k) => (e) => { setF({ ...f, [k]: e.target.value }); if (k === 'phone') setPhoneWarn(''); };
+  const submit = async (e, allowShared = false) => {
     e.preventDefault(); setBusy(true); setErrors({}); setMsg('');
     const body = { name: f.name, email: f.email, phone: f.phone, address: f.address, city: f.city, notes: f.notes, status: f.status };
+    if (allowShared) body.allow_shared_phone = true;
     if (f.registered_at && (!editing || f.registered_at !== initial.registered_at.slice(0, 10))) body.registered_at = f.registered_at;
     if (!editing && portal === 'admin') body.branch_id = Number(f.branch_id);
     try {
       const res = editing ? await api(`${base}/${initial.id}`, { method: 'PATCH', body }) : await api(base, { method: 'POST', body });
       toast(editing ? 'Customer updated' : 'Customer added'); onSaved(res);
-    } catch (err) { setErrors(err.fields || {}); setMsg(err.message); setBusy(false); }
+    } catch (err) {
+      if (err.code === 'PHONE_SHARED') { setPhoneWarn(err.fields?.phone || err.message); setBusy(false); return; }
+      setErrors(err.fields || {}); setMsg(err.message); setBusy(false);
+    }
   };
   return (
     <Modal title={editing ? 'Edit customer' : 'Add customer'} onClose={onClose}>
@@ -48,6 +53,11 @@ export function CustomerForm({ portal, initial, branches, onSaved, onClose }) {
         </div>
         <Field label="Address" error={errors.address}>{(id) => <input id={id} value={f.address} onChange={set('address')} maxLength={300} />}</Field>
         <Field label="Notes" error={errors.notes}>{(id) => <textarea id={id} rows={3} value={f.notes} onChange={set('notes')} maxLength={2000} />}</Field>
+        {phoneWarn && (
+          <div className="warn-box" role="alert">
+            <b>Shared phone number.</b> {phoneWarn}
+            <div className="warn-actions"><button type="button" className="btn small" onClick={(e) => submit(e, true)} disabled={busy}>{busy ? 'Saving…' : 'Save anyway'}</button></div>
+          </div>)}
         {editing && <Field label="Status" error={errors.status}>{(id) => <select id={id} value={f.status} onChange={set('status')}><option value="active">Active</option><option value="inactive">Inactive</option></select>}</Field>}
         <div className="modal-actions"><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div>
       </form>

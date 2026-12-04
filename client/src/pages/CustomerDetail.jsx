@@ -1,11 +1,12 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
 import { api, qs } from '../api.js';
 import { useBranchManagers, useFetch } from '../components/hooks.js';
 import { Badge, Empty, ErrorBox, Field, Modal, Pager, Spinner, StatCard, TagPills, TierBadge } from '../components/ui.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { CustomerForm } from './Customers.jsx';
-import { date, dateTime, label, money, toDateInput } from '../format.js';
+import { date, dateTime, label, money, toDateInput, when } from '../format.js';
 
 function useSubmit(onDone) {
   const [errors, setErrors] = useState({}); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
@@ -168,7 +169,7 @@ function Timeline({ base, reloadKey }) {
           <span className={`tl-dot ${e.kind}`} aria-hidden />
           <div className="tl-body">
             <div>{e.kind === 'purchase' && <b>{money(e.amount_cents)} · </b>}{e.title}</div>
-            <div className="tl-meta">{label(e.kind)}{e.sub ? ` · ${label(e.sub)}` : ''} · {dateTime(e.at)}{e.by ? ` · ${e.by}` : ''}</div>
+            <div className="tl-meta">{label(e.kind)}{e.sub ? ` · ${label(e.sub)}` : ''} · {when(e.at)}{e.by ? ` · ${e.by}` : ''}</div>
           </div>
         </li>
       ))}
@@ -178,7 +179,10 @@ function Timeline({ base, reloadKey }) {
 
 function Invoice({ base, purchaseId, onClose }) {
   const { data: p, error } = useFetch(() => api(`${base}/purchases/${purchaseId}`), [base, purchaseId]);
-  return (
+  // Portal + .print-portal: the print stylesheet hides the whole app (#root) when this
+  // marker is a sibling of it, so the PDF contains only the invoice.
+  return createPortal(
+    <div className="print-portal">
     <Modal title="Invoice" onClose={onClose} wide>
       {error && <ErrorBox error={error} />}
       {!p && !error && <Spinner />}
@@ -187,7 +191,7 @@ function Invoice({ base, purchaseId, onClose }) {
           <div className="invoice">
             <div className="inv-head">
               <div><div className="inv-brand">Retail Chain</div><div className="muted small">{p.branch.name} · {p.branch.code}</div></div>
-              <div className="r"><b>Invoice #{String(p.id).padStart(6, '0')}</b><div className="muted small">{dateTime(p.purchased_at)}</div></div>
+              <div className="r"><b>Invoice #{String(p.id).padStart(6, '0')}</b><div className="muted small">{when(p.purchased_at)}</div></div>
             </div>
             <div className="kv">
               <span>Billed to</span><p><b>{p.customer.name}</b>{p.customer.email ? ` · ${p.customer.email}` : ''}{p.customer.phone ? ` · ${p.customer.phone}` : ''}</p>
@@ -207,6 +211,8 @@ function Invoice({ base, purchaseId, onClose }) {
         </div>
       )}
     </Modal>
+    </div>,
+    document.body,
   );
 }
 
@@ -263,7 +269,7 @@ export default function CustomerDetail({ portal }) {
           {tab !== 'timeline' && <button className="btn small primary" disabled={c.status !== 'active'} title={c.status !== 'active' ? 'Reactivate the customer to record new activity' : undefined} onClick={() => setDlg(tab)}>+ {tab === 'purchases' ? 'Purchase' : tab === 'interactions' ? 'Interaction' : 'Follow-up'}</button>}
         </div>
         <div className="tab-body">
-          {tab === 'purchases' && <Tab base={base} kind="purchases" reloadKey={k} head={['Date', 'Items', 'Method', 'Amount', 'Recorded by', '']} renderRow={(p) => <tr key={p.id}><td>{dateTime(p.purchased_at)}</td><td>{p.description || '-'}</td><td>{p.payment_method === 'upi' ? 'UPI' : label(p.payment_method)}</td><td className="r">{money(p.amount_cents)}</td><td>{p.created_by_name || '-'}</td><td className="actions"><button className="btn small" onClick={() => setInvoice(p.id)}>Invoice</button></td></tr>} />}
+          {tab === 'purchases' && <Tab base={base} kind="purchases" reloadKey={k} head={['Date', 'Items', 'Method', 'Amount', 'Recorded by', '']} renderRow={(p) => <tr key={p.id}><td>{when(p.purchased_at)}</td><td>{p.description || '-'}</td><td>{p.payment_method === 'upi' ? 'UPI' : label(p.payment_method)}</td><td className="r">{money(p.amount_cents)}</td><td>{p.created_by_name || '-'}</td><td className="actions"><button className="btn small" onClick={() => setInvoice(p.id)}>Invoice</button></td></tr>} />}
           {tab === 'timeline' && <Timeline base={base} reloadKey={k} />}
           {tab === 'interactions' && <Tab base={base} kind="interactions" reloadKey={k} head={['Date', 'Type', 'Summary', 'By']} renderRow={(i) => <tr key={i.id}><td>{dateTime(i.occurred_at)}</td><td><Badge value={i.type} tone="neutral" /></td><td className="pre">{i.summary}</td><td>{i.created_by_name || '-'}</td></tr>} />}
           {tab === 'followups' && <Tab base={base} kind="followups" reloadKey={k} head={['Due', 'Title', 'Kind', 'Priority', 'Status']} renderRow={(f) => <tr key={f.id}><td className={f.overdue ? 'warn' : ''}>{f.due_at ? date(f.due_at) : '-'}{f.overdue ? ' (overdue)' : ''}</td><td><b>{f.title}</b>{f.details && <div className="muted small pre">{f.details}</div>}</td><td>{label(f.kind)}</td><td><Badge value={f.priority} /></td><td><Badge value={f.status} /></td></tr>} />}

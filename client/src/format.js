@@ -47,3 +47,7 @@ export const toDateInput = (iso) => {
   if (!iso) return '';
   return DATE_ONLY.test(iso) ? iso.slice(0, 10) : ymdIn(new Date(iso), tzName);
 };
+
+// Purchases recorded with just a date are stored as midnight UTC. Rendering that in IST
+// shows a fake 05:30 time-of-day, so the midnight-UTC sentinel renders as a date only.
+export const when = (iso) => (iso && iso.endsWith('T00:00:00.000Z') ? date(iso) : dateTime(iso));

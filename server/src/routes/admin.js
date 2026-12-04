@@ -165,7 +165,7 @@ export function adminCoreRouter(db, config) {
     sku: z.string().trim().regex(/^[A-Za-z0-9-]{2,40}$/, '2-40 letters, digits or dashes'),
     name: v.requiredText(1, 120),
     category: v.optText(60),
-    price: v.price,
+    price: v.amount, // a catalogue product must cost something (0.01 minimum), unlike a target which may be 0
   };
   r.post('/products', (req, res) => {
     const id = products.createProduct(db, v.parse(z.strictObject(productBase), req.body));

@@ -193,3 +193,59 @@ test('top products report comes from line items', async () => {
   assert.ok(r.body.data.length > 0);
   assert.ok(r.body.data[0].revenue_cents >= r.body.data[r.body.data.length - 1].revenue_cents, 'sorted');
 });
+
+// ---------- retest fixes (round 2) ----------
+test('product price: 0 and negative rejected, 0.01 accepted', async () => {
+  assert.equal((await admin.post('/api/admin/products', { sku: 'ZERO-1', name: 'Freebie', price: 0 })).status, 400, 'Rs 0 product rejected');
+  assert.equal((await admin.post('/api/admin/products', { sku: 'NEG-1', name: 'Negative', price: -5 })).status, 400);
+  const ok = await admin.post('/api/admin/products', { sku: 'PAISA-1', name: 'One Paisa', price: 0.01 });
+  assert.equal(ok.status, 201);
+  assert.equal(ok.body.price_cents, 1);
+});
+
+test('line-item total is capped like a manual amount', async () => {
+  const cid = someCustomer();
+  const big = (await admin.post('/api/admin/products', { sku: 'LUXE-1', name: 'Very Expensive', price: 10000000 })).body;
+  const r = await m1.post(`/api/manager/customers/${cid}/purchases`, { payment_method: 'card', items: [{ product_id: big.id, qty: 2 }] });
+  assert.equal(r.status, 400, '2 x 1 crore exceeds the cap');
+  assert.match(r.body.error.message, /too large/i);
+  const ok = await m1.post(`/api/manager/customers/${cid}/purchases`, { payment_method: 'card', items: [{ product_id: big.id, qty: 1 }] });
+  assert.equal(ok.status, 201, '1 x 1 crore is exactly at the cap and allowed');
+});
+
+test('tag vocabulary is capped at 100 chain-wide', async () => {
+  const now = new Date().toISOString();
+  const ins = S.db.prepare("INSERT INTO tags (name, color, created_at) VALUES (?, 'slate', ?)");
+  const n = S.db.prepare('SELECT COUNT(*) n FROM tags').get().n;
+  for (let i = n; i < 100; i++) ins.run(`Filler Tag ${i}`, now);
+  const r = await m1.post('/api/manager/tags', { name: 'One Too Many' });
+  assert.equal(r.status, 400);
+  assert.match(r.body.error.message, /limit/i);
+  // creating an EXISTING tag name still resolves (idempotent upsert-by-name)
+  const again = await m1.post('/api/manager/tags', { name: 'Filler Tag 50' });
+  assert.equal(again.status, 200, 'existing name returns the row even at the cap');
+});
+
+test('shared phone in one branch: warned with 409, explicit allow_shared_phone confirms', async () => {
+  const first = await m1.post('/api/manager/customers', { name: 'Phone Owner', phone: '9000000001' });
+  assert.equal(first.status, 201);
+  const dup = await m1.post('/api/manager/customers', { name: 'Phone Sharer', phone: '9000000001' });
+  assert.equal(dup.status, 409, 'duplicate phone in same branch blocked by default');
+  assert.equal(dup.body.error.code, 'PHONE_SHARED');
+  assert.match(dup.body.error.fields.phone, /Phone Owner/);
+  const allowed = await m1.post('/api/manager/customers', { name: 'Phone Sharer', phone: '9000000001', allow_shared_phone: true });
+  assert.equal(allowed.status, 201, 'explicit confirmation saves');
+  // same phone in ANOTHER branch is fine
+  const otherBranch = await m2.post('/api/manager/customers', { name: 'Other Branch Same Phone', phone: '9000000001' });
+  assert.equal(otherBranch.status, 201, 'uniqueness is per branch, not chain-wide');
+  // PATCH onto a shared phone also warns; unchanged phone does not
+  const patch = await m1.patch(`/api/manager/customers/${allowed.body.id}`, { phone: '9000000001' });
+  assert.equal(patch.status, 200, 'unchanged phone never warns');
+  const collide = await m1.patch(`/api/manager/customers/${first.body.id}`, { phone: '9000000001' });
+  assert.equal(collide.status, 200, 'own current phone is not a collision');
+  const third = await m1.post('/api/manager/customers', { name: 'Third Person', phone: '9000000002' });
+  const realCollide = await m1.patch(`/api/manager/customers/${third.body.id}`, { phone: '9000000001' });
+  assert.equal(realCollide.status, 409, 'PATCH onto someone else\'s phone warns');
+  const realAllowed = await m1.patch(`/api/manager/customers/${third.body.id}`, { phone: '9000000001', allow_shared_phone: true });
+  assert.equal(realAllowed.status, 200, 'explicit confirmation saves the edit');
+});

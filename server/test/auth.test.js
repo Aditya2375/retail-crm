@@ -99,6 +99,9 @@ test('temporary password flow: new manager can only change password, other sessi
   assert.equal((await m.get('/api/auth/me')).status, 200);
   const m2 = new Client(S.base); await m2.login('manager', 'temp.mgr@retailchain.test', temp);
   assert.equal((await m.post('/api/auth/change-password', { current_password: temp, new_password: 'short' })).status, 400);
+  const weak = await m.post('/api/auth/change-password', { current_password: temp, new_password: 'Password1234' });
+  assert.equal(weak.status, 400, 'Password1234 caught by the deny-list');
+  assert.match(weak.body.error.fields.new_password, /common|predictable/i);
   assert.equal((await m.post('/api/auth/change-password', { current_password: 'Wrong-password1', new_password: 'Brand#NewPass1' })).status, 400);
   assert.equal((await m.post('/api/auth/change-password', { current_password: temp, new_password: 'Brand#NewPass1' })).status, 200);
   assert.equal((await m.get('/api/manager/customers')).status, 200);
