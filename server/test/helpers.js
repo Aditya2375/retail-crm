@@ -32,6 +32,8 @@ export class Client {
   get(p, o) { return this.req('GET', p, undefined, o); }
   post(p, b, o) { return this.req('POST', p, b ?? {}, o); }
   patch(p, b, o) { return this.req('PATCH', p, b, o); }
+  put(p, b, o) { return this.req('PUT', p, b, o); }
+  delete(p, o) { return this.req('DELETE', p, undefined, o); }
   async login(portal, email, password, headers = {}) {
     const r = await this.req('POST', `/api/auth/${portal}/login`, { email, password }, { headers });
     if (r.status === 200) this.csrf = r.body.csrfToken;

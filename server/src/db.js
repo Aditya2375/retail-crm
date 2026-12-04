@@ -128,6 +128,63 @@ CREATE TABLE IF NOT EXISTS followups (
 CREATE INDEX IF NOT EXISTS idx_followups_branch_status ON followups(branch_id, status, due_at);
 CREATE INDEX IF NOT EXISTS idx_followups_customer ON followups(customer_id);
 
+-- Chain-wide product catalogue ("inventory-light": products + prices, no stock counts).
+-- Admins manage it; both roles read active products for the purchase form.
+CREATE TABLE IF NOT EXISTS products (
+  id          INTEGER PRIMARY KEY,
+  sku         TEXT NOT NULL UNIQUE COLLATE NOCASE CHECK (length(sku) BETWEEN 2 AND 40),
+  name        TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
+  category    TEXT,
+  price_cents INTEGER NOT NULL CHECK (price_cents >= 0),
+  status      TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+
+-- Line items of a purchase. name/price are SNAPSHOTS: editing the catalogue later never
+-- rewrites the history of what was actually sold. A purchase can exist without items
+-- (manual amount only), but when items exist their sum always equals purchases.amount_cents.
+CREATE TABLE IF NOT EXISTS purchase_items (
+  id               INTEGER PRIMARY KEY,
+  purchase_id      INTEGER NOT NULL REFERENCES purchases(id) ON DELETE CASCADE,
+  branch_id        INTEGER NOT NULL,
+  product_id       INTEGER REFERENCES products(id),
+  name             TEXT NOT NULL,
+  qty              INTEGER NOT NULL CHECK (qty > 0),
+  unit_price_cents INTEGER NOT NULL CHECK (unit_price_cents >= 0)
+);
+CREATE INDEX IF NOT EXISTS idx_pitems_purchase ON purchase_items(purchase_id);
+CREATE INDEX IF NOT EXISTS idx_pitems_branch ON purchase_items(branch_id, product_id);
+
+-- Global tag vocabulary for segmenting customers. Any signed-in user can create a tag;
+-- only admins rename or delete. Assignments respect branch isolation via the composite FK.
+CREATE TABLE IF NOT EXISTS tags (
+  id         INTEGER PRIMARY KEY,
+  name       TEXT NOT NULL UNIQUE COLLATE NOCASE CHECK (length(name) BETWEEN 1 AND 40),
+  color      TEXT NOT NULL DEFAULT 'slate',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS customer_tags (
+  customer_id INTEGER NOT NULL,
+  branch_id   INTEGER NOT NULL,
+  tag_id      INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+  created_at  TEXT NOT NULL,
+  PRIMARY KEY (customer_id, tag_id),
+  FOREIGN KEY (customer_id, branch_id) REFERENCES customers(id, branch_id)
+);
+CREATE INDEX IF NOT EXISTS idx_ct_tag ON customer_tags(tag_id);
+
+-- Monthly revenue target per branch (month is 'YYYY-MM' in the business timezone).
+CREATE TABLE IF NOT EXISTS branch_targets (
+  branch_id    INTEGER NOT NULL REFERENCES branches(id),
+  month        TEXT NOT NULL CHECK (month GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]'),
+  target_cents INTEGER NOT NULL CHECK (target_cents >= 0),
+  updated_by   INTEGER REFERENCES users(id),
+  updated_at   TEXT NOT NULL,
+  PRIMARY KEY (branch_id, month)
+);
+
 CREATE TABLE IF NOT EXISTS audit_log (
   id         INTEGER PRIMARY KEY,
   at         TEXT NOT NULL,

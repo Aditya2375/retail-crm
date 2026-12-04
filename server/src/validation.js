@@ -69,6 +69,19 @@ export const amount = z
   .refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, 'At most 2 decimal places')
   .transform((n) => Math.round(n * 100));
 
+// Price in decimal rupees -> integer cents. Like amount, but 0 is allowed (freebies exist).
+export const price = z
+  .number({ error: 'Price must be a number' })
+  .min(0, 'Price cannot be negative')
+  .max(10_000_000, 'Price is too large')
+  .refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, 'At most 2 decimal places')
+  .transform((n) => Math.round(n * 100));
+
+// 'YYYY-MM' calendar month.
+export const month = z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Month must look like 2026-12');
+
+export const tagColor = z.enum(['slate', 'red', 'amber', 'green', 'teal', 'blue', 'violet', 'pink']);
+
 export const pagination = {
   page: z.coerce.number().int().min(1).max(100000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),

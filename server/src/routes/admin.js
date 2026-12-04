@@ -5,6 +5,9 @@ import { nowIso } from '../db.js';
 import { generatePassword, hashPassword } from '../security.js';
 import * as v from '../validation.js';
 import { audit } from '../audit.js';
+import * as products from '../services/products.js';
+import * as tags from '../services/tags.js';
+import * as targets from '../services/targets.js';
 
 const branchBase = {
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{2,12}$/, '2-12 letters, digits or dashes'),
@@ -155,6 +158,54 @@ export function adminCoreRouter(db, config) {
     })();
     audit(db, req, 'manager.password_reset', 'user', id);
     res.json({ temporary_password: temp });
+  });
+
+  // ---------------- products (chain-wide catalogue) ----------------
+  const productBase = {
+    sku: z.string().trim().regex(/^[A-Za-z0-9-]{2,40}$/, '2-40 letters, digits or dashes'),
+    name: v.requiredText(1, 120),
+    category: v.optText(60),
+    price: v.price,
+  };
+  r.post('/products', (req, res) => {
+    const id = products.createProduct(db, v.parse(z.strictObject(productBase), req.body));
+    audit(db, req, 'product.created', 'product', id);
+    res.status(201).json(products.getProduct(db, id));
+  });
+  r.patch('/products/:id', (req, res) => {
+    const id = v.idParam(req.params.id);
+    const patch = v.parse(v.nonEmptyPatch(z.strictObject({ ...productBase, status: z.enum(['active', 'inactive']) })), req.body);
+    const p = products.updateProduct(db, id, patch);
+    audit(db, req, 'product.updated', 'product', id, { fields: Object.keys(patch) });
+    res.json(p);
+  });
+
+  // ---------------- tags (vocabulary admin) ----------------
+  r.patch('/tags/:id', (req, res) => {
+    const id = v.idParam(req.params.id);
+    const patch = v.parse(v.nonEmptyPatch(z.strictObject({ name: v.requiredText(1, 40), color: v.tagColor })), req.body);
+    const t = tags.updateTag(db, id, patch);
+    audit(db, req, 'tag.updated', 'tag', id, { fields: Object.keys(patch) });
+    res.json(t);
+  });
+  r.delete('/tags/:id', (req, res) => {
+    const id = v.idParam(req.params.id);
+    tags.deleteTag(db, id);
+    audit(db, req, 'tag.deleted', 'tag', id);
+    res.json({ ok: true });
+  });
+
+  // ---------------- branch targets ----------------
+  r.put('/branches/:id/target', (req, res) => {
+    const id = v.idParam(req.params.id);
+    const b = v.parse(z.strictObject({ month: v.month, target: v.price }), req.body);
+    const t = targets.setTarget(db, req.user, id, b.month, b.target);
+    audit(db, req, 'target.updated', 'branch', id, { month: b.month, target_cents: b.target });
+    res.json(t);
+  });
+  r.get('/targets', (req, res) => {
+    const q = v.parse(z.object({ month: v.month.optional() }).strip(), req.query);
+    res.json({ data: targets.listTargets(db, q.month) });
   });
 
   r.get('/audit', (req, res) => {

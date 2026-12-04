@@ -1,0 +1,195 @@
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startServer, adminClient, managerClient } from './helpers.js';
+import { localDate } from '../src/services/tz.js';
+
+let S, admin, m1, m2;
+before(async () => { S = await startServer(); admin = await adminClient(S.base); m1 = await managerClient(S.base, 1); m2 = await managerClient(S.base, 2); });
+after(async () => { await S.close(); });
+
+const someCustomer = (branchIdx = 0) => S.db.prepare('SELECT id FROM customers WHERE branch_id = ? LIMIT 1').get(S.branchIds[branchIdx]).id;
+
+// ---------- products ----------
+test('products: admin creates, updates, deactivates; duplicate SKU is 409; managers read active only', async () => {
+  const bad = await admin.post('/api/admin/products', { sku: 'X', name: 'Bad', price: 10 });
+  assert.equal(bad.status, 400, 'SKU too short rejected');
+  const c = await admin.post('/api/admin/products', { sku: 'TEST-001', name: 'Test Widget', category: 'Test', price: 249.5 });
+  assert.equal(c.status, 201);
+  assert.equal(c.body.price_cents, 24950, 'rupees stored as cents');
+  assert.equal((await admin.post('/api/admin/products', { sku: 'test-001', name: 'Dup', price: 1 })).status, 409, 'SKU unique, case-insensitive');
+  const u = await admin.patch(`/api/admin/products/${c.body.id}`, { price: 299, category: 'Gadgets' });
+  assert.equal(u.body.price_cents, 29900);
+  // manager reads active catalogue, admin sees inactive after deactivation
+  await admin.patch(`/api/admin/products/${c.body.id}`, { status: 'inactive' });
+  assert.ok(!(await m1.get('/api/manager/products?q=Widget')).body.data.some((p) => p.id === c.body.id), 'inactive hidden from manager');
+  assert.ok((await admin.get('/api/admin/products?q=Widget&status=inactive')).body.data.some((p) => p.id === c.body.id));
+  await admin.patch(`/api/admin/products/${c.body.id}`, { status: 'active' });
+});
+
+test('purchase with line items: server prices the bill, snapshots names, forbids double-sourcing the total', async () => {
+  const cid = someCustomer();
+  const prod = (await m1.get('/api/manager/products')).body.data[0];
+  const both = await m1.post(`/api/manager/customers/${cid}/purchases`, { amount: 100, payment_method: 'upi', items: [{ product_id: prod.id, qty: 2 }] });
+  assert.equal(both.status, 400, 'amount + items rejected');
+  const neither = await m1.post(`/api/manager/customers/${cid}/purchases`, { payment_method: 'upi' });
+  assert.equal(neither.status, 400);
+  const unknown = await m1.post(`/api/manager/customers/${cid}/purchases`, { payment_method: 'upi', items: [{ product_id: 999999, qty: 1 }] });
+  assert.equal(unknown.status, 400);
+  const r = await m1.post(`/api/manager/customers/${cid}/purchases`, { payment_method: 'card', items: [{ product_id: prod.id, qty: 3 }] });
+  assert.equal(r.status, 201);
+  const detail = await m1.get(`/api/manager/customers/${cid}/purchases/${r.body.id}`);
+  assert.equal(detail.body.amount_cents, prod.price_cents * 3, 'total = qty * catalogue price');
+  assert.equal(detail.body.items.length, 1);
+  assert.equal(detail.body.items[0].unit_price_cents, prod.price_cents, 'price snapshot');
+  assert.ok(detail.body.description.includes(prod.name), 'auto description');
+  assert.equal(detail.body.customer.id, cid, 'invoice context');
+  // price change later must NOT rewrite the snapshot
+  await admin.patch(`/api/admin/products/${prod.id}`, { price: (prod.price_cents / 100) + 111 });
+  const again = await m1.get(`/api/manager/customers/${cid}/purchases/${r.body.id}`);
+  assert.equal(again.body.items[0].unit_price_cents, prod.price_cents);
+  await admin.patch(`/api/admin/products/${prod.id}`, { price: prod.price_cents / 100 });
+  // cross-branch purchase detail is 404 for another manager
+  assert.equal((await m2.get(`/api/manager/customers/${cid}/purchases/${r.body.id}`)).status, 404);
+});
+
+// ---------- tags & tiers ----------
+test('tags: create is idempotent by name, assign replaces the set, list filters by tag', async () => {
+  const t1 = await m1.post('/api/manager/tags', { name: 'Callback Friday', color: 'teal' });
+  assert.equal(t1.status, 201);
+  const t2 = await m1.post('/api/manager/tags', { name: 'callback friday' });
+  assert.equal(t2.status, 200);
+  assert.equal(t2.body.id, t1.body.id, 'same name returns existing tag');
+  const cid = someCustomer();
+  const put = await m1.put(`/api/manager/customers/${cid}/tags`, { tag_ids: [t1.body.id] });
+  assert.equal(put.status, 200);
+  assert.deepEqual(put.body.tags.map((t) => t.id), [t1.body.id]);
+  assert.equal((await m1.put(`/api/manager/customers/${cid}/tags`, { tag_ids: [999999] })).status, 400, 'unknown tag');
+  const filtered = await m1.get(`/api/manager/customers?tag_id=${t1.body.id}`);
+  assert.ok(filtered.body.data.length >= 1 && filtered.body.data.every((c) => c.tags.some((t) => t.id === t1.body.id)));
+  // a manager cannot touch another branch's customer tags
+  const foreign = someCustomer(1);
+  assert.equal((await m1.put(`/api/manager/customers/${foreign}/tags`, { tag_ids: [t1.body.id] })).status, 404);
+  // admin renames and deletes; assignments cascade on delete
+  const renamed = await admin.patch(`/api/admin/tags/${t1.body.id}`, { name: 'Callback Saturday' });
+  assert.equal(renamed.body.name, 'Callback Saturday');
+  await admin.delete(`/api/admin/tags/${t1.body.id}`);
+  assert.equal((await m1.get(`/api/manager/customers/${cid}`)).body.tags.length, 0, 'delete cascades assignments');
+});
+
+test('loyalty tiers: computed from lifetime spend, filterable, never stored', async () => {
+  const cid = someCustomer();
+  // ~₹2.5L lifetime -> platinum
+  await m1.post(`/api/manager/customers/${cid}/purchases`, { amount: 250000, payment_method: 'card' });
+  const c = await m1.get(`/api/manager/customers/${cid}`);
+  assert.equal(c.body.tier, 'platinum');
+  const plat = await m1.get('/api/manager/customers?tier=platinum');
+  assert.ok(plat.body.data.some((x) => x.id === cid));
+  assert.ok(plat.body.data.every((x) => x.tier === 'platinum'));
+  const tiers = await m1.get('/api/manager/reports/tiers');
+  const total = S.db.prepare('SELECT COUNT(*) n FROM customers WHERE branch_id = ?').get(S.branchIds[0]).n;
+  assert.equal(tiers.body.data.reduce((a, t) => a + t.customers, 0), total, 'tier buckets cover every customer');
+});
+
+// ---------- bulk & import ----------
+test('bulk actions: deactivate, activate, tag; foreign ids fail the whole call with 404', async () => {
+  const ids = S.db.prepare('SELECT id FROM customers WHERE branch_id = ? LIMIT 3').all(S.branchIds[0]).map((r) => r.id);
+  const tag = await m1.post('/api/manager/tags', { name: 'Bulk Tag' });
+  const add = await m1.post('/api/manager/customers/bulk', { ids, action: 'add_tag', tag_id: tag.body.id });
+  assert.equal(add.body.matched, 3);
+  assert.equal(add.body.updated, 3);
+  assert.equal((await m1.post('/api/manager/customers/bulk', { ids, action: 'add_tag' })).status, 400, 'tag action needs tag_id');
+  const off = await m1.post('/api/manager/customers/bulk', { ids, action: 'deactivate' });
+  assert.equal(off.body.matched, 3);
+  const rows = S.db.prepare(`SELECT status FROM customers WHERE id IN (${ids.join(',')})`).all();
+  assert.ok(rows.every((r) => r.status === 'inactive'));
+  await m1.post('/api/manager/customers/bulk', { ids, action: 'activate' });
+  const foreign = someCustomer(1);
+  assert.equal((await m1.post('/api/manager/customers/bulk', { ids: [ids[0], foreign], action: 'deactivate' })).status, 404, 'one foreign id sinks the call');
+  assert.equal((await m1.post('/api/manager/customers/bulk', { ids: [], action: 'activate' })).status, 400);
+  // cleanup
+  await m1.post('/api/manager/customers/bulk', { ids, action: 'remove_tag', tag_id: tag.body.id });
+});
+
+test('CSV import: per-row errors, duplicates flagged, manager rows land in own branch', async () => {
+  const csv = [
+    'name,email,phone,city',
+    'Import One,import.one@example.com,+919812345678,Pune',
+    'Import Two,,+919812345679,Pune',
+    'No Contact,,,',
+    'Dup Email,import.one@example.com,,',
+  ].join('\n');
+  const r = await m1.post('/api/manager/customers/import', { csv_text: csv });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.total, 4);
+  assert.equal(r.body.created, 2, 'two valid rows');
+  assert.equal(r.body.errors.length, 2, 'one invalid + one duplicate');
+  assert.ok(r.body.errors.some((e) => e.name === 'No Contact'));
+  assert.ok(r.body.errors.some((e) => /duplicate/i.test(e.message)));
+  const found = await m1.get('/api/manager/customers?q=import.one');
+  assert.equal(found.body.data[0].branch_id, S.branchIds[0]);
+  assert.equal((await m1.post('/api/manager/customers/import', { csv_text: 'email\nx@x.com' })).status, 400, 'name column required');
+  // admin must name a branch
+  assert.equal((await admin.post('/api/admin/customers/import', { csv_text: 'name\nX' })).status, 400);
+  const okA = await admin.post('/api/admin/customers/import', { csv_text: 'name,email\nAdmin Imp,admin.imp@example.com', branch_id: S.branchIds[2] });
+  assert.equal(okA.body.created, 1);
+});
+
+// ---------- timeline / search / notifications ----------
+test('timeline merges purchases, interactions and follow-ups, newest first', async () => {
+  const cid = someCustomer();
+  await m1.post(`/api/manager/customers/${cid}/interactions`, { type: 'call', summary: 'Timeline probe call' });
+  const tl = (await m1.get(`/api/manager/customers/${cid}/timeline`)).body.data;
+  assert.ok(tl.length > 0);
+  assert.equal(tl[0].title, 'Timeline probe call');
+  assert.ok([...new Set(tl.map((x) => x.kind))].length >= 2, 'multiple event kinds');
+  for (let i = 1; i < tl.length; i++) assert.ok(tl[i - 1].at >= tl[i].at, 'sorted desc');
+  assert.equal((await m2.get(`/api/manager/customers/${cid}/timeline`)).status, 404);
+});
+
+test('global search finds customers/follow-ups/products inside the caller scope only', async () => {
+  const cid = someCustomer();
+  const name = S.db.prepare('SELECT name FROM customers WHERE id = ?').get(cid).name;
+  const r = await m1.get(`/api/manager/search?q=${encodeURIComponent(name.slice(0, 5))}`);
+  assert.ok(r.body.customers.some((c) => c.id === cid));
+  const foreignName = S.db.prepare('SELECT name FROM customers WHERE branch_id = ? LIMIT 1').get(S.branchIds[1]).name;
+  const rf = await m1.get(`/api/manager/search?q=${encodeURIComponent(foreignName)}`);
+  assert.ok(!rf.body.customers.some((c) => c.branch_name === 'Koramangala Store'), 'no cross-branch hits');
+  assert.equal((await m1.get('/api/manager/search?q=x')).status, 400, 'min 2 chars');
+  const rp = await m1.get('/api/manager/search?q=Kurta');
+  assert.ok(rp.body.products.length > 0, 'products searchable');
+});
+
+test('notifications: overdue + due today counts and top items, branch-scoped', async () => {
+  const cid = someCustomer();
+  await m1.post(`/api/manager/customers/${cid}/followups`, { title: 'Overdue probe', due_at: '2020-01-01', priority: 'high' });
+  const n = await m1.get('/api/manager/notifications');
+  assert.ok(n.body.overdue >= 1);
+  assert.ok(n.body.items.some((i) => i.title === 'Overdue probe' && i.overdue === 1));
+  const n2 = await m2.get('/api/manager/notifications');
+  assert.ok(!n2.body.items.some((i) => i.title === 'Overdue probe'), 'scoped');
+});
+
+// ---------- targets ----------
+test('branch targets: admin sets, manager dashboard shows progress, month validated', async () => {
+  const month = localDate().slice(0, 7); // same business-month logic the server uses
+  const bad = await admin.put(`/api/admin/branches/${S.branchIds[0]}/target`, { month: '2026-13', target: 1000 });
+  assert.equal(bad.status, 400);
+  const t = await admin.put(`/api/admin/branches/${S.branchIds[0]}/target`, { month, target: 100000 });
+  assert.equal(t.status, 200);
+  assert.equal(t.body.target_cents, 10000000);
+  const sum = await m1.get('/api/manager/reports/summary');
+  assert.ok(sum.body.target, 'manager summary carries target block');
+  assert.equal(sum.body.target.target_cents, 10000000);
+  assert.ok(sum.body.target.revenue_cents >= 0);
+  assert.ok(sum.body.target.progress_pct > 0);
+  const list = await admin.get(`/api/admin/targets?month=${month}`);
+  assert.ok(list.body.data.some((x) => x.branch_id === S.branchIds[0] && x.target_cents === 10000000));
+  const perf = (await admin.get('/api/admin/reports/branches')).body.data;
+  assert.ok(perf.every((b) => 'target_progress_pct' in b), 'branch table carries target progress');
+});
+
+test('top products report comes from line items', async () => {
+  const r = await m1.get('/api/manager/reports/top-products');
+  assert.ok(r.body.data.length > 0);
+  assert.ok(r.body.data[0].revenue_cents >= r.body.data[r.body.data.length - 1].revenue_cents, 'sorted');
+});

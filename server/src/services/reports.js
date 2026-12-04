@@ -2,6 +2,8 @@ import { badRequest } from '../errors.js';
 import { nowIso } from '../db.js';
 import { branchWhere } from './scope.js';
 import { localDate, shiftSql, tz } from './tz.js';
+import { tierSql } from './loyalty.js';
+import { currentMonth, monthRange, targetProgress } from './targets.js';
 
 const DAY = 86_400_000;
 const iso = (ms) => new Date(ms).toISOString();
@@ -54,6 +56,10 @@ export function summary(db, scope, range, branchId = null) {
   ).get(...p2);
   let branchesActive = null;
   if (scope.isAdmin && branchId == null) branchesActive = db.prepare("SELECT COUNT(*) n FROM branches WHERE status='active'").get().n;
+  // Target progress whenever exactly one branch is in view (a manager always; an admin who
+  // picked a branch). Admins on "all branches" get target rows per branch instead (branches report).
+  const singleBranch = scope.branchId ?? branchId;
+  const target = singleBranch != null ? targetProgress(db, singleBranch) : null;
   return {
     range: { from: range.from, to: range.to, days: range.days },
     current: cur,
@@ -65,7 +71,35 @@ export function summary(db, scope, range, branchId = null) {
       avg_order: pct(cur.avg_order_cents, prev.avg_order_cents),
     },
     totals: { ...totals, ...f, active_branches: branchesActive },
+    target,
   };
+}
+
+// How the customer base splits across loyalty tiers (lifetime spend), inside the scope.
+export function tierDistribution(db, scope, branchId = null) {
+  const p = [];
+  const bw = branchWhere(scope, 'c.branch_id', p, branchId);
+  const rows = db.prepare(
+    `SELECT ${tierSql('s.total')} AS tier, COUNT(*) AS customers,
+            COALESCE(SUM(COALESCE(s.total,0)),0) AS lifetime_value_cents
+     FROM customers c LEFT JOIN (SELECT customer_id, SUM(amount_cents) AS total FROM purchases GROUP BY customer_id) s ON s.customer_id = c.id
+     WHERE ${bw} GROUP BY tier`,
+  ).all(...p);
+  const order = ['platinum', 'gold', 'silver', 'bronze'];
+  return rows.sort((a, b) => order.indexOf(a.tier) - order.indexOf(b.tier));
+}
+
+// Best-selling products by revenue in the range, from line-item snapshots.
+export function topProducts(db, scope, range, branchId = null, limit = 10) {
+  const p = [];
+  const bw = branchWhere(scope, 'pi.branch_id', p, branchId);
+  return db.prepare(
+    `SELECT pi.product_id, pi.name, SUM(pi.qty) AS units, SUM(pi.qty * pi.unit_price_cents) AS revenue_cents,
+            COUNT(DISTINCT pi.purchase_id) AS orders
+     FROM purchase_items pi JOIN purchases pu ON pu.id = pi.purchase_id
+     WHERE ${bw} AND pu.purchased_at >= ? AND pu.purchased_at < ?
+     GROUP BY COALESCE(pi.product_id, -1), pi.name ORDER BY revenue_cents DESC, pi.name LIMIT ?`,
+  ).all(...p, range.start, range.end, limit);
 }
 
 function assertGranularity(range, granularity) {
@@ -113,6 +147,8 @@ export function acquisitionTrend(db, scope, range, granularity, branchId = null)
 // Admin only: one row per branch. Each metric is a separate grouped subquery, joined on
 // branch_id, so joins can never multiply rows and inflate totals.
 export function branchPerformance(db, range) {
+  const mrMonth = currentMonth();
+  const mr = monthRange(mrMonth);
   const rows = db.prepare(
     `SELECT b.id, b.code, b.name, b.city, b.status,
        COALESCE(s.revenue_cents,0) AS revenue_cents, COALESCE(s.orders,0) AS orders,
@@ -128,13 +164,19 @@ export function branchPerformance(db, range) {
      LEFT JOIN (SELECT branch_id, COUNT(*) total_customers FROM customers GROUP BY branch_id) t ON t.branch_id = b.id
      LEFT JOIN (SELECT branch_id, SUM(status IN ('open','in_progress')) open_followups,
                 SUM(status IN ('open','in_progress') AND due_at IS NOT NULL AND substr(due_at,1,10) < substr(?,1,10)) overdue_followups FROM followups GROUP BY branch_id) f ON f.branch_id = b.id
+     LEFT JOIN branch_targets tg ON tg.branch_id = b.id AND tg.month = ?
+     LEFT JOIN (SELECT branch_id, SUM(amount_cents) month_revenue_cents FROM purchases WHERE purchased_at >= ? AND purchased_at < ? GROUP BY branch_id) mr ON mr.branch_id = b.id
      ORDER BY revenue_cents DESC, b.name`,
-  ).all(range.start, range.end, range.prevStart, range.prevEnd, range.start, range.end, localDate());
+  ).all(range.start, range.end, range.prevStart, range.prevEnd, range.start, range.end, localDate(), mrMonth, mr.start, mr.end);
   const totalRevenue = rows.reduce((a, r) => a + r.revenue_cents, 0);
   return rows.map((r, i) => ({
     ...r, rank: i + 1,
     revenue_share_pct: totalRevenue ? Math.round((r.revenue_cents / totalRevenue) * 1000) / 10 : 0,
     revenue_change_pct: pct(r.revenue_cents, r.previous_revenue_cents),
+    target_month: mrMonth,
+    target_cents: r.target_cents ?? null,
+    month_revenue_cents: r.month_revenue_cents ?? 0,
+    target_progress_pct: r.target_cents ? Math.round(((r.month_revenue_cents ?? 0) / r.target_cents) * 1000) / 10 : null,
   }));
 }
 

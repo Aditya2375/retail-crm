@@ -15,6 +15,9 @@ const ADMIN_ROUTES = [
   ['PATCH', '/api/admin/customers/1', { name: 'x' }], ['GET', '/api/admin/followups'], ['GET', '/api/admin/reports/summary'],
   ['GET', '/api/admin/reports/branches'], ['GET', '/api/admin/reports/sales-trend'], ['GET', '/api/admin/audit'],
   ['POST', '/api/admin/customers/1/purchases', { amount: 5, payment_method: 'cash' }],
+  ['POST', '/api/admin/products', { sku: 'HCK-01', name: 'Hack', price: 1 }], ['PATCH', '/api/admin/products/1', { price: 2 }],
+  ['PATCH', '/api/admin/tags/1', { name: 'hack' }], ['DELETE', '/api/admin/tags/1'],
+  ['PUT', '/api/admin/branches/1/target', { month: '2026-12', target: 1000 }], ['GET', '/api/admin/targets'],
 ];
 
 test('EVERY admin route is forbidden for a manager and unauthenticated for anonymous', async () => {

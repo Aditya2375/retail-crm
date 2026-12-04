@@ -1,8 +1,13 @@
 import { badRequest, conflict, notFound } from '../errors.js';
 import { nowIso } from '../db.js';
 import { branchWhere } from './scope.js';
+import { tierSql } from './loyalty.js';
+import { tagsOf } from './tags.js';
+import { getProduct } from './products.js';
 
 const escLike = (s) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+const TIER = tierSql('p.total');
 
 const SORTS = {
   name: 'c.name COLLATE NOCASE',
@@ -28,6 +33,11 @@ export function listCustomers(db, scope, q) {
   if (q.registered_to) { where.push('c.registered_at < ?'); params.push(q.registered_to); }
   if (q.min_spent != null) { where.push('COALESCE(p.total,0) >= ?'); params.push(Math.round(q.min_spent * 100)); }
   if (q.max_spent != null) { where.push('COALESCE(p.total,0) <= ?'); params.push(Math.round(q.max_spent * 100)); }
+  if (q.tier) { where.push(`${TIER} = ?`); params.push(q.tier); }
+  if (q.tag_id) {
+    where.push('EXISTS (SELECT 1 FROM customer_tags ct WHERE ct.customer_id = c.id AND ct.tag_id = ?)');
+    params.push(q.tag_id);
+  }
   if (q.q) {
     const like = `%${escLike(q.q)}%`;
     const digits = q.q.replace(/\D/g, '');
@@ -41,9 +51,24 @@ export function listCustomers(db, scope, q) {
   const dir = q.dir === 'asc' ? 'ASC' : 'DESC';
   const rows = db.prepare(
     `SELECT c.*, b.name AS branch_name, b.code AS branch_code,
-            COALESCE(p.total,0) AS total_spent_cents, COALESCE(p.cnt,0) AS purchase_count, p.last_at AS last_purchase_at
+            COALESCE(p.total,0) AS total_spent_cents, COALESCE(p.cnt,0) AS purchase_count, p.last_at AS last_purchase_at,
+            ${TIER} AS tier
      ${from} ORDER BY ${SORTS[q.sort]} ${dir}, c.id ASC LIMIT ? OFFSET ?`,
   ).all(...params, q.pageSize, (q.page - 1) * q.pageSize);
+  // Attach tags with ONE extra query for the page, not one per row.
+  if (rows.length) {
+    const marks = rows.map(() => '?').join(',');
+    const tagRows = db.prepare(
+      `SELECT ct.customer_id, t.id, t.name, t.color FROM customer_tags ct JOIN tags t ON t.id = ct.tag_id
+       WHERE ct.customer_id IN (${marks}) ORDER BY t.name COLLATE NOCASE`,
+    ).all(...rows.map((r) => r.id));
+    const byCustomer = new Map();
+    for (const t of tagRows) {
+      if (!byCustomer.has(t.customer_id)) byCustomer.set(t.customer_id, []);
+      byCustomer.get(t.customer_id).push({ id: t.id, name: t.name, color: t.color });
+    }
+    for (const r of rows) r.tags = byCustomer.get(r.id) ?? [];
+  }
   return { data: rows, page: q.page, pageSize: q.pageSize, total, totalPages: Math.max(1, Math.ceil(total / q.pageSize)) };
 }
 
@@ -54,11 +79,13 @@ export function getCustomer(db, scope, customerId) {
   const bw = branchWhere(scope, 'c.branch_id', params);
   const row = db.prepare(
     `SELECT c.*, b.name AS branch_name, b.code AS branch_code,
-            COALESCE(p.total,0) AS total_spent_cents, COALESCE(p.cnt,0) AS purchase_count, p.last_at AS last_purchase_at
+            COALESCE(p.total,0) AS total_spent_cents, COALESCE(p.cnt,0) AS purchase_count, p.last_at AS last_purchase_at,
+            ${TIER} AS tier
      FROM customers c JOIN branches b ON b.id = c.branch_id LEFT JOIN ${purchaseAgg(scope)} ON p.customer_id = c.id
      WHERE c.id = ? AND ${bw}`,
   ).get(...params);
   if (!row) throw notFound('Customer not found');
+  row.tags = tagsOf(db, row.id);
   return row;
 }
 
@@ -132,10 +159,147 @@ export function addPurchase(db, scope, user, customerId, b) {
   const dateOnly = purchasedAt.endsWith('T00:00:00.000Z');
   const tooEarly = dateOnly ? purchasedAt.slice(0, 10) < c.registered_at.slice(0, 10) : purchasedAt < c.registered_at;
   if (tooEarly) throw badRequest('Purchase date cannot be before the customer registered', { purchased_at: 'Before registration date' });
-  const r = db.prepare(
-    `INSERT INTO purchases (customer_id, branch_id, amount_cents, description, payment_method, purchased_at, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)`,
-  ).run(customerId, c.branch_id, b.amount, b.description ?? null, b.payment_method, purchasedAt, user.id, nowIso());
-  return Number(r.lastInsertRowid);
+
+  // Line items: prices and names are SNAPSHOTS from the live catalogue, and the server
+  // computes the total - the client never sends an amount together with items.
+  let amount = b.amount;
+  let description = b.description ?? null;
+  let items = [];
+  if (b.items?.length) {
+    items = b.items.map((it) => {
+      const p = getProduct(db, it.product_id);
+      if (!p || p.status !== 'active') throw badRequest('One or more products are unavailable', { items: 'Unknown or inactive product' });
+      return { product_id: p.id, name: p.name, qty: it.qty, unit_price_cents: p.price_cents };
+    });
+    amount = items.reduce((a, i) => a + i.qty * i.unit_price_cents, 0);
+    if (amount <= 0) throw badRequest('The items add up to zero', { items: 'Total is zero' });
+    if (!description) description = items.map((i) => `${i.qty} × ${i.name}`).join(', ').slice(0, 300);
+  }
+
+  return db.transaction(() => {
+    const r = db.prepare(
+      `INSERT INTO purchases (customer_id, branch_id, amount_cents, description, payment_method, purchased_at, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)`,
+    ).run(customerId, c.branch_id, amount, description, b.payment_method, purchasedAt, user.id, nowIso());
+    const pid = Number(r.lastInsertRowid);
+    const ins = db.prepare('INSERT INTO purchase_items (purchase_id, branch_id, product_id, name, qty, unit_price_cents) VALUES (?,?,?,?,?,?)');
+    for (const i of items) ins.run(pid, c.branch_id, i.product_id, i.name, i.qty, i.unit_price_cents);
+    return pid;
+  })();
+}
+
+// One purchase with its line items, plus the customer and branch context an invoice needs.
+export function getPurchase(db, scope, customerId, purchaseId) {
+  const c = getCustomer(db, scope, customerId);
+  const p = db.prepare(
+    `SELECT p.*, u.name AS created_by_name FROM purchases p LEFT JOIN users u ON u.id = p.created_by
+     WHERE p.id = ? AND p.customer_id = ? AND p.branch_id = ?`,
+  ).get(purchaseId, customerId, c.branch_id);
+  if (!p) throw notFound('Purchase not found');
+  const items = db.prepare('SELECT * FROM purchase_items WHERE purchase_id = ? ORDER BY id').all(purchaseId);
+  return {
+    ...p,
+    items,
+    customer: { id: c.id, name: c.name, email: c.email, phone: c.phone, address: c.address, city: c.city },
+    branch: { id: c.branch_id, name: c.branch_name, code: c.branch_code },
+  };
+}
+
+// One merged, newest-first feed of everything that happened with a customer: purchases,
+// interactions, and follow-ups. This is the "activity timeline" on the customer page.
+export function timeline(db, scope, customerId) {
+  const c = getCustomer(db, scope, customerId);
+  return db.prepare(
+    `SELECT * FROM (
+       SELECT 'purchase' AS kind, p.id AS id, p.purchased_at AS at,
+              COALESCE(p.description, 'Purchase') AS title, p.amount_cents AS amount_cents, p.payment_method AS sub, u.name AS by
+       FROM purchases p LEFT JOIN users u ON u.id = p.created_by WHERE p.customer_id = ? AND p.branch_id = ?
+       UNION ALL
+       SELECT 'interaction', i.id, i.occurred_at, i.summary, NULL, i.type, u.name
+       FROM interactions i LEFT JOIN users u ON u.id = i.created_by WHERE i.customer_id = ? AND i.branch_id = ?
+       UNION ALL
+       SELECT 'followup', f.id, f.created_at, f.title, NULL, f.kind || ' · ' || replace(f.status, '_', ' '), u.name
+       FROM followups f LEFT JOIN users u ON u.id = f.created_by WHERE f.customer_id = ? AND f.branch_id = ?
+     ) ORDER BY at DESC, id DESC LIMIT 100`,
+  ).all(customerId, c.branch_id, customerId, c.branch_id, customerId, c.branch_id);
+}
+
+// ---- bulk actions -----------------------------------------------------------
+// Every id is verified INSIDE the caller's scope first: asking about a foreign customer is
+// a 404 for the whole call, never a partial success that reveals which ids exist elsewhere.
+export function bulkCustomers(db, scope, user, { ids, action, tag_id }) {
+  const unique = [...new Set(ids)];
+  const marks = unique.map(() => '?').join(',');
+  const params = [...unique];
+  const bw = branchWhere(scope, 'branch_id', params);
+  const found = db.prepare(`SELECT id, branch_id FROM customers WHERE id IN (${marks}) AND ${bw}`).all(...params);
+  if (found.length !== unique.length) throw notFound('One or more customers were not found');
+  const now = nowIso();
+  let updated = 0;
+  db.transaction(() => {
+    if (action === 'activate' || action === 'deactivate') {
+      const status = action === 'activate' ? 'active' : 'inactive';
+      const st = db.prepare(`UPDATE customers SET status = ?, updated_at = ? WHERE id = ? AND status != ?`);
+      for (const c of found) updated += st.run(status, now, c.id, status).changes;
+    } else if (action === 'add_tag') {
+      const t = db.prepare('SELECT id FROM tags WHERE id = ?').get(tag_id);
+      if (!t) throw badRequest('Unknown tag', { tag_id: 'Tag does not exist' });
+      const st = db.prepare('INSERT OR IGNORE INTO customer_tags (customer_id, branch_id, tag_id, created_at) VALUES (?,?,?,?)');
+      for (const c of found) updated += st.run(c.id, c.branch_id, tag_id, now).changes;
+    } else if (action === 'remove_tag') {
+      const st = db.prepare('DELETE FROM customer_tags WHERE tag_id = ? AND customer_id = ?');
+      for (const c of found) updated += st.run(tag_id, c.id).changes;
+    }
+  })();
+  return { matched: found.length, updated };
+}
+
+// ---- CSV import -------------------------------------------------------------
+// Small RFC-4180-style parser: quoted fields, escaped quotes, commas, CRLF.
+export function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQ = false;
+  const pushF = () => { row.push(field); field = ''; };
+  const pushR = () => { pushF(); rows.push(row); row = []; };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQ) {
+      if (ch === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else inQ = false; } else field += ch;
+    } else if (ch === '"') inQ = true;
+    else if (ch === ',') pushF();
+    else if (ch === '\n') pushR();
+    else if (ch === '\r') { if (text[i + 1] === '\n') i++; pushR(); }
+    else field += ch;
+  }
+  if (field !== '' || row.length) pushR();
+  return rows;
+}
+
+const IMPORT_COLS = ['name', 'email', 'phone', 'city', 'address', 'notes'];
+
+// Import customer rows (already validated by the route schema) into ONE branch, collecting
+// per-row errors instead of aborting the file. Duplicate emails become error rows.
+export function importCustomers(db, scope, user, branchId, rows) {
+  const branch = db.prepare('SELECT id, status FROM branches WHERE id = ?').get(branchId);
+  if (!branch) throw badRequest('Unknown branch', { branch_id: 'Unknown branch' });
+  if (branch.status !== 'active') throw badRequest('Branch is inactive', { branch_id: 'Branch is inactive' });
+  const results = { created: 0, errors: [] };
+  const ins = db.prepare(
+    `INSERT INTO customers (branch_id, name, email, phone, address, city, notes, status, registered_at, created_by, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,'active',?,?,?,?)`,
+  );
+  rows.forEach((row, i) => {
+    try {
+      const now = nowIso();
+      ins.run(branchId, row.name, row.email ?? null, row.phone ?? null, row.address ?? null, row.city ?? null, row.notes ?? null,
+        row.registered_at ?? now, user.id, now, now);
+      results.created++;
+    } catch (e) {
+      results.errors.push({ row: i + 1, name: row.name, message: String(e.message).includes('UNIQUE') ? 'Duplicate email in this branch' : 'Could not import this row' });
+    }
+  });
+  return results;
 }
 
 export function listInteractions(db, scope, customerId, { page, pageSize }) {
