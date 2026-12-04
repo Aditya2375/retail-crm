@@ -10,16 +10,22 @@ export const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u008
 export const noControl = (s) => !CONTROL_CHARS.test(s);
 const NO_CONTROL_MSG = 'Remove control characters from this text';
 
-// Single-line fields (names, cities, titles, tags): zero-width characters (ZWSP, ZWNJ, ZWJ,
-// directional marks, soft hyphen, BOM) are stripped, and tab/newline are rejected, so a pasted
-// multiline or invisible string can never slip into a one-line field. Other whitespace collapses.
-const INVISIBLE = /[\u200B-\u200F\u00AD\uFEFF]/g;
+// Single-line fields (names, cities, titles, tags): truly invisible characters (ZWSP, LRM, RLM,
+// soft hyphen, BOM, word joiner) are stripped and tab/newline are rejected, so a pasted multiline or
+// invisible string can never slip into a one-line field. ZWNJ and ZWJ are real parts of Devanagari,
+// Persian, Malayalam and Bengali words and of emoji sequences, so they stay between two visible
+// characters and are removed only at the start or end, next to a space, or when repeated.
+const INVISIBLE = /[\u200B\u200E\u200F\u00AD\uFEFF\u2060]/g;
 const NEWLINES = /[\t\n\r]/;
+const tidyJoiners = (s) => s
+  .replace(/[\u200C\u200D]{2,}/g, '')
+  .replace(/(^|\s)[\u200C\u200D]+/g, '$1')
+  .replace(/[\u200C\u200D]+(?=\s|$)/g, '');
 const singleLine = (min, max) =>
   z.string()
     .transform((s) => s.replace(INVISIBLE, ''))
     .refine((s) => !NEWLINES.test(s), 'This field is a single line')
-    .transform((s) => s.replace(/\s+/g, ' ').trim())
+    .transform((s) => tidyJoiners(s.replace(/\s+/g, ' ').trim()).replace(/\s+/g, ' ').trim())
     .pipe(z.string().min(min).max(max).refine(noControl, NO_CONTROL_MSG));
 
 export const singleText = singleLine;

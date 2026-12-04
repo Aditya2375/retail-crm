@@ -84,3 +84,27 @@ test('login rate limit ignores successful logins', async () => {
   for (let i = 0; i < 6; i++) assert.equal((await new Client(R.base).login('admin', DEMO.admin.email, DEMO.admin.password)).status, 200);
   await R.close();
 });
+
+test('joiners that belong to real words and emoji survive; stray ones are removed', async () => {
+  const m = await managerClient(S.base, 1);
+  const mk = (name) => m.post('/api/manager/customers', { name, email: `j${Math.random().toString(36).slice(2)}@example.com` });
+  const keep = ['क्\u200cष', 'Fam 👨\u200D👩\u200D👧', 'می\u200cخواهم', 'ക്\u200dഷ', 'র\u200d্য'];
+  for (const n of keep) {
+    const r = await mk(n);
+    assert.equal(r.status, 201, n);
+    assert.equal(r.body.name, n, 'unchanged');
+  }
+  const cases = [['\u200DAsha', 'Asha'], ['Asha\u200C', 'Asha'], ['Asha \u200D Verma', 'Asha Verma'], ['As\u200C\u200Dha', 'Asha'], ['As\u200Bha\u2060', 'Asha']];
+  for (const [input, want] of cases) {
+    const r = await mk(input);
+    assert.equal(r.status, 201, JSON.stringify(input));
+    assert.equal(r.body.name, want, JSON.stringify(input));
+  }
+  assert.equal((await mk('\u200C\u200D')).status, 400);
+  const csv = 'name,email\n' + keep.map((n, i) => `"${n}",jcsv${i}@example.com`).join('\n') + '\n';
+  const imp = await m.post('/api/manager/customers/import', { csv_text: csv });
+  assert.equal(imp.status, 200);
+  assert.equal(imp.body.created, keep.length);
+  const names = S.db.prepare("SELECT name FROM customers WHERE email LIKE 'jcsv%@example.com'").all().map((r) => r.name).sort();
+  assert.deepEqual(names, [...keep].sort());
+});
