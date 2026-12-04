@@ -259,6 +259,8 @@ td.actions { white-space: nowrap; text-align: right; } td.actions .btn { margin-
 .invoice .inv-head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid var(--ink); padding-bottom: 16px; margin-bottom: 18px; }
 .invoice .inv-brand { font: 700 1.5rem var(--serif); }
 .invoice table { margin: 14px 0; }
+.invoice .inv-total { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 4px; font-size: 1.15rem; }
+.invoice .kv { margin-bottom: 10px; }
 
 /* ---- shortcuts overlay ---- */
 .shortcuts-list { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; align-items: center; }

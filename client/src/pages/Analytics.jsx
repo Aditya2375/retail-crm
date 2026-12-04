@@ -74,7 +74,7 @@ export default function Analytics({ portal, mode }) {
         <section className="card target-card">
           <div className="target-head"><h2>Monthly target · {s.target.month}</h2>
             <span className="muted">{moneyWhole(s.target.revenue_cents)} of {moneyWhole(s.target.target_cents)} · <b className={s.target.progress_pct >= 100 ? 'ok' : ''}>{s.target.progress_pct}%</b></span></div>
-          <Progress value={s.target.revenue_cents} max={s.target.target_cents} />
+          <Progress pct={s.target.progress_pct} />
         </section>
       )}
 
