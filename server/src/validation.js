@@ -22,6 +22,15 @@ export const optPhone = z.preprocess(
   z.string().regex(/^\+?\d{7,15}$/, 'Enter a valid phone number (7-15 digits)').nullable().optional(),
 );
 
+// Comparison key for the shared-phone check: digits only, then the last 10, so
+// 9333333333, +919333333333, 919333333333 and 09333333333 are the same number.
+export const phoneKey = (p) => {
+  if (!p) return null;
+  const d = String(p).replace(/\D/g, '');
+  if (!d) return null;
+  return d.length >= 10 ? d.slice(-10) : d;
+};
+
 // Small deny-list of the passwords people actually pick. Matched case-insensitively as substrings.
 const WEAK = ['password', 'passw0rd', 'qwerty', 'letmein', 'welcome', 'iloveyou', 'changeme', 'admin123', 'abc123', 'monkey', 'dragon', 'football', 'master123', 'login123', 'retailcrm', 'chain123'];
 const isWeak = (p) => {

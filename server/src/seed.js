@@ -3,6 +3,7 @@
 import { defaultConfig } from './config.js';
 import { nowIso, openDb } from './db.js';
 import { hashPassword } from './security.js';
+import { phoneKey } from './validation.js';
 import { localDate } from './services/tz.js';
 
 if (import.meta.url === `file://${process.argv[1]}` && defaultConfig.env === 'production' && process.env.ALLOW_SEED !== 'true') {
@@ -68,7 +69,7 @@ export async function seed(db, N = defaultConfig.scryptN) {
   const thisMonth = localDate().slice(0, 7);
   const tgtIns = db.prepare('INSERT INTO branch_targets (branch_id,month,target_cents,updated_by,updated_at) VALUES (?,?,?,?,?)');
   ids.forEach((bid, i) => tgtIns.run(bid, thisMonth, (800000 + i * 175000) * 100, 1, created));
-  const ci = db.prepare('INSERT INTO customers (branch_id,name,email,phone,address,city,notes,status,registered_at,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
+  const ci = db.prepare('INSERT INTO customers (branch_id,name,email,phone,phone_key,address,city,notes,status,registered_at,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
   const pi = db.prepare('INSERT INTO purchases (customer_id,branch_id,amount_cents,description,payment_method,purchased_at,created_by,created_at) VALUES (?,?,?,?,?,?,?,?)');
   const pii = db.prepare('INSERT INTO purchase_items (purchase_id,branch_id,product_id,name,qty,unit_price_cents) VALUES (?,?,?,?,?,?)');
   const ii = db.prepare('INSERT INTO interactions (customer_id,branch_id,type,summary,occurred_at,created_by,created_at) VALUES (?,?,?,?,?,?,?)');
@@ -81,7 +82,8 @@ export async function seed(db, N = defaultConfig.scryptN) {
         const fn = pick(first), ln = pick(last);
         const reg = int(2, 330);
         const email = `${fn}.${ln}.${bIdx}${k}@example.com`.toLowerCase();
-        const cid = Number(ci.run(ids[bIdx], `${fn} ${ln}`, email, `+91${int(7000000000, 9999999999)}`, `${int(1, 99)} ${pick(['MG Road', 'Park Street', 'Lake View', 'Hill Road'])}`, city, null, rnd() < 0.92 ? 'active' : 'inactive', at(reg), mgrIds[bIdx], created, created).lastInsertRowid);
+        const phone = `+91${int(7000000000, 9999999999)}`;
+        const cid = Number(ci.run(ids[bIdx], `${fn} ${ln}`, email, phone, phoneKey(phone), `${int(1, 99)} ${pick(['MG Road', 'Park Street', 'Lake View', 'Hill Road'])}`, city, null, rnd() < 0.92 ? 'active' : 'inactive', at(reg), mgrIds[bIdx], created, created).lastInsertRowid);
         const orders = int(0, 6);
         for (let o = 0; o < orders; o++) {
           const when = at(int(0, reg - 1 < 0 ? 0 : reg - 1));

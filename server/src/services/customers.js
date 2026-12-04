@@ -1,4 +1,5 @@
 import { AppError, badRequest, conflict, notFound } from '../errors.js';
+import { phoneKey } from '../validation.js';
 import { nowIso } from '../db.js';
 import { branchWhere } from './scope.js';
 import { tierSql } from './loyalty.js';
@@ -93,10 +94,11 @@ export function getCustomer(db, scope, customerId) {
 // inside one branch is almost always a data-entry mistake, so it needs an explicit
 // "save anyway" from the user (allow_shared_phone) instead of passing silently.
 function assertPhoneFree(db, branchId, phone, allow, excludeId = null) {
-  if (!phone || allow) return;
+  const key = phoneKey(phone);
+  if (!key || allow) return;
   const other = db.prepare(
-    `SELECT id, name FROM customers WHERE branch_id = ? AND phone = ? AND id != COALESCE(?, -1) LIMIT 1`,
-  ).get(branchId, phone, excludeId);
+    `SELECT id, name FROM customers WHERE branch_id = ? AND phone_key = ? AND id != COALESCE(?, -1) LIMIT 1`,
+  ).get(branchId, key, excludeId);
   if (other) {
     throw new AppError(409, 'PHONE_SHARED', `Another customer in this branch already uses this phone: ${other.name}`,
       { phone: `Already used by ${other.name}. Save anyway only if this is intentional.` });
@@ -114,9 +116,9 @@ export function createCustomer(db, scope, user, body) {
   const now = nowIso();
   try {
     const r = db.prepare(
-      `INSERT INTO customers (branch_id, name, email, phone, address, city, notes, status, registered_at, created_by, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-    ).run(branchId, body.name, body.email ?? null, body.phone ?? null, body.address ?? null, body.city ?? null, body.notes ?? null,
+      `INSERT INTO customers (branch_id, name, email, phone, phone_key, address, city, notes, status, registered_at, created_by, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).run(branchId, body.name, body.email ?? null, body.phone ?? null, phoneKey(body.phone), body.address ?? null, body.city ?? null, body.notes ?? null,
       body.status ?? 'active', body.registered_at ?? now, user.id, now, now);
     return Number(r.lastInsertRowid);
   } catch (e) {
@@ -129,7 +131,7 @@ export function updateCustomer(db, scope, customerId, patch) {
   const existing = getCustomer(db, scope, customerId);
   const merged = { ...existing, ...patch };
   if (!merged.email && !merged.phone) throw badRequest('A customer needs an email or a phone number', { email: 'Email or phone is required' });
-  if (patch.phone !== undefined && patch.phone !== existing.phone) {
+  if (patch.phone !== undefined && phoneKey(patch.phone) !== phoneKey(existing.phone)) {
     assertPhoneFree(db, existing.branch_id, patch.phone, patch.allow_shared_phone, customerId);
   }
   if (patch.registered_at) {
@@ -140,8 +142,8 @@ export function updateCustomer(db, scope, customerId, patch) {
   }
   try {
     db.prepare(
-      `UPDATE customers SET name=?, email=?, phone=?, address=?, city=?, notes=?, status=?, registered_at=?, updated_at=? WHERE id=? AND branch_id=?`,
-    ).run(merged.name, merged.email ?? null, merged.phone ?? null, merged.address ?? null, merged.city ?? null, merged.notes ?? null,
+      `UPDATE customers SET name=?, email=?, phone=?, phone_key=?, address=?, city=?, notes=?, status=?, registered_at=?, updated_at=? WHERE id=? AND branch_id=?`,
+    ).run(merged.name, merged.email ?? null, merged.phone ?? null, phoneKey(merged.phone), merged.address ?? null, merged.city ?? null, merged.notes ?? null,
       merged.status, merged.registered_at, nowIso(), customerId, existing.branch_id);
   } catch (e) {
     if (String(e.message).includes('UNIQUE')) throw conflict('A customer with this email already exists in this branch');
@@ -308,19 +310,20 @@ export function importCustomers(db, scope, user, branchId, rows) {
   if (!branch) throw badRequest('Unknown branch', { branch_id: 'Unknown branch' });
   if (branch.status !== 'active') throw badRequest('Branch is inactive', { branch_id: 'Branch is inactive' });
   const results = { created: 0, errors: [] };
-  const phoneTaken = db.prepare('SELECT name FROM customers WHERE branch_id = ? AND phone = ? LIMIT 1');
+  const phoneTaken = db.prepare('SELECT name FROM customers WHERE branch_id = ? AND phone_key = ? LIMIT 1');
   const ins = db.prepare(
-    `INSERT INTO customers (branch_id, name, email, phone, address, city, notes, status, registered_at, created_by, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,'active',?,?,?,?)`,
+    `INSERT INTO customers (branch_id, name, email, phone, phone_key, address, city, notes, status, registered_at, created_by, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,'active',?,?,?,?)`,
   );
   rows.forEach((row, i) => {
     try {
-      if (row.phone) {
-        const clash = phoneTaken.get(branchId, row.phone);
+      const key = phoneKey(row.phone);
+      if (key) {
+        const clash = phoneTaken.get(branchId, key);
         if (clash) throw new Error(`Phone already used by ${clash.name} in this branch`);
       }
       const now = nowIso();
-      ins.run(branchId, row.name, row.email ?? null, row.phone ?? null, row.address ?? null, row.city ?? null, row.notes ?? null,
+      ins.run(branchId, row.name, row.email ?? null, row.phone ?? null, key, row.address ?? null, row.city ?? null, row.notes ?? null,
         row.registered_at ?? now, user.id, now, now);
       results.created++;
     } catch (e) {

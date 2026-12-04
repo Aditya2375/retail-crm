@@ -271,3 +271,30 @@ test('shared phone in one branch: warned with 409, explicit allow_shared_phone c
   const realAllowed = await m1.patch(`/api/manager/customers/${third.body.id}`, { phone: '9000000001', allow_shared_phone: true });
   assert.equal(realAllowed.status, 200, 'explicit confirmation saves the edit');
 });
+
+test('shared-phone check normalises +91 / 91 prefixes across create, patch and import', async () => {
+  const base = await m1.post('/api/manager/customers', { name: 'Norm Owner', phone: '9333333333' });
+  assert.equal(base.status, 201);
+  // create with country-code variants of the same number
+  for (const phone of ['+919333333333', '919333333333', '+91 93333 33333']) {
+    const r = await m1.post('/api/manager/customers', { name: 'Norm Clone', phone });
+    assert.equal(r.status, 409, `${phone} is the same number and must collide`);
+    assert.equal(r.body.error.code, 'PHONE_SHARED');
+  }
+  // patch another customer onto a variant of a taken number
+  const other = await m1.post('/api/manager/customers', { name: 'Norm Other', phone: '9444444444' });
+  assert.equal(other.status, 201);
+  const p = await m1.patch(`/api/manager/customers/${other.body.id}`, { phone: '+91 93333 33333' });
+  assert.equal(p.status, 409, 'patch onto a variant of a taken phone warns');
+  assert.equal(p.body.error.code, 'PHONE_SHARED');
+  // reformatting your OWN number (same key) never warns
+  const own = await m1.patch(`/api/manager/customers/${base.body.id}`, { phone: '+919333333333' });
+  assert.equal(own.status, 200, 'own number reformatted is not a collision');
+  // import with a variant fails just that row, naming the owner
+  const csv = ['name,phone', 'Norm Fresh,9555555555', 'Norm Import,+919333333333'].join('\n');
+  const r = await m1.post('/api/manager/customers/import', { csv_text: csv });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.created, 1, 'clean variant row imports');
+  assert.equal(r.body.errors.length, 1);
+  assert.match(r.body.errors[0].message, /Phone already used by Norm Owner/);
+});

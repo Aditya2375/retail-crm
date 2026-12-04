@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { phoneKey } from './validation.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -64,6 +65,7 @@ CREATE TABLE IF NOT EXISTS customers (
   name          TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
   email         TEXT COLLATE NOCASE,
   phone         TEXT,
+  phone_key     TEXT,
   address       TEXT,
   city          TEXT,
   notes         TEXT,
@@ -210,6 +212,15 @@ export function openDb(file) {
   // Migrations for databases created before a column existed.
   if (!db.prepare("SELECT 1 FROM pragma_table_info('tags') WHERE name = 'created_by'").get()) {
     db.exec('ALTER TABLE tags ADD COLUMN created_by INTEGER REFERENCES users(id)');
+  }
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('customers') WHERE name = 'phone_key'").get()) {
+    db.exec('ALTER TABLE customers ADD COLUMN phone_key TEXT');
+  }
+  // Backfill the phone comparison key (see phoneKey in validation.js).
+  const missingKey = db.prepare('SELECT id, phone FROM customers WHERE phone IS NOT NULL AND phone_key IS NULL').all();
+  if (missingKey.length) {
+    const setKey = db.prepare('UPDATE customers SET phone_key = ? WHERE id = ?');
+    for (const row of missingKey) setKey.run(phoneKey(row.phone), row.id);
   }
   return db;
 }

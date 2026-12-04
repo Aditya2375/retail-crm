@@ -109,7 +109,7 @@ export default function Followups({ portal }) {
       </div>
       <ErrorBox error={error} retry={reload} />
       {view === 'board' && data && data.total > data.data.length && (
-        <div className="notice" role="status">Showing the first {data.data.length} of {data.total} follow-ups. Narrow with the filters above, or switch to the table view to page through everything.</div>
+        <div className="notice" role="status">Showing the first {data.data.length} of {data.total} follow-ups. Switch to the table view to page through everything, including done and cancelled.</div>
       )}
       {view === 'board' && <Board data={data} admin={admin} onEdit={setEdit} onMove={move} loading={loading && !data} />}
       {view === 'table' && <div className="card flush">
