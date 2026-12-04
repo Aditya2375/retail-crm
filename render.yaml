@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: retail-crm
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "true"
+      - key: SEED_DEMO          # demo only: free disk is wiped on restart, so reload demo data when empty
+        value: "true"
+      - key: DB_FILE
+        value: /tmp/crm.db

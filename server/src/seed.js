@@ -4,7 +4,7 @@ import { defaultConfig } from './config.js';
 import { nowIso, openDb } from './db.js';
 import { hashPassword } from './security.js';
 
-if (defaultConfig.env === 'production' && process.env.ALLOW_SEED !== 'true') {
+if (import.meta.url === `file://${process.argv[1]}` && defaultConfig.env === 'production' && process.env.ALLOW_SEED !== 'true') {
   console.error('Refusing to seed demo data in production (set ALLOW_SEED=true to override).');
   process.exit(1);
 }
