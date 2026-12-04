@@ -4,10 +4,16 @@ import { AppError, notFound } from './errors.js';
 // ---- reusable field types -------------------------------------------------
 const emptyToNull = (v) => (typeof v === 'string' && v.trim() === '' ? null : v);
 
-export const optText = (max) =>
-  z.preprocess(emptyToNull, z.string().trim().max(max).nullable().optional());
+// NUL and other control characters (everything below 0x20 except tab, LF, CR, plus DEL and the
+// Unicode line/paragraph separators and bidi override characters) never belong in a name, note or address.
+export const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u0080-\u009F\u2028\u2029\u202A-\u202E\u2066-\u2069]/;
+export const noControl = (s) => !CONTROL_CHARS.test(s);
+const NO_CONTROL_MSG = 'Remove control characters from this text';
 
-export const requiredText = (min, max) => z.string().trim().min(min).max(max);
+export const optText = (max) =>
+  z.preprocess(emptyToNull, z.string().trim().max(max).refine(noControl, NO_CONTROL_MSG).nullable().optional());
+
+export const requiredText = (min, max) => z.string().trim().min(min).max(max).refine(noControl, NO_CONTROL_MSG);
 
 export const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 
@@ -46,7 +52,11 @@ export const password = z
   .regex(/\d/, 'Password needs a digit')
   .refine((p) => !isWeak(p), 'That password is too common or predictable. Choose something less guessable');
 
-export const id = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+// Ids are plain positive integers: no leading zeros, no signs, no exponents. JSON numbers pass as is.
+export const id = z.preprocess(
+  (v) => (typeof v === 'string' ? (/^[1-9]\d{0,14}$/.test(v) ? Number(v) : NaN) : v),
+  z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+);
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 function validDate(s) {
@@ -116,6 +126,6 @@ export function parse(schema, data) {
 
 export function idParam(value) {
   const n = Number(value);
-  if (!/^\d{1,15}$/.test(String(value)) || !Number.isSafeInteger(n) || n < 1) throw notFound();
+  if (!/^[1-9]\d{0,14}$/.test(String(value)) || !Number.isSafeInteger(n) || n < 1) throw notFound();
   return n;
 }

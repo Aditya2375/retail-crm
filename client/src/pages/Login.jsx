@@ -1,15 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { useAuth } from '../auth.jsx';
+import { takeSessionExpired, useAuth } from '../auth.jsx';
+import { useToast } from '../components/Toast.jsx';
 import { Field } from '../components/ui.jsx';
 
 export default function Login({ portal }) {
   const { login, user, ready } = useAuth();
   const nav = useNavigate();
+  const toast = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  useEffect(() => { if (takeSessionExpired()) toast('Your session has expired. Please sign in again.', 'error'); }, [toast]);
   if (ready && user) return <Navigate to={user.must_change_password ? '/change-password' : `/${user.role}`} replace />;
   const submit = async (e) => {
     e.preventDefault();

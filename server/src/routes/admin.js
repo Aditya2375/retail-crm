@@ -154,7 +154,7 @@ export function adminCoreRouter(db, config) {
     db.transaction(() => {
       db.prepare('UPDATE users SET password_hash=?, must_change_password=1, updated_at=? WHERE id=?').run(hash, nowIso(), id);
       db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
-      db.prepare('DELETE FROM login_attempts WHERE email = ?').run(db.prepare('SELECT email FROM users WHERE id = ?').get(id).email);
+      db.prepare('DELETE FROM login_attempts WHERE email = ? OR email = ?').run(db.prepare('SELECT email FROM users WHERE id = ?').get(id).email, `pwchange:${id}`);
     })();
     audit(db, req, 'manager.password_reset', 'user', id);
     res.json({ temporary_password: temp });

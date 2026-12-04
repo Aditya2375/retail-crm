@@ -121,7 +121,7 @@ export function sharedRouter(db, { isAdmin, scopeOf }) {
   r.post('/customers/import', (req, res) => {
     const scope = scopeOf(req);
     const b = v.parse(z.strictObject({
-      csv_text: z.string().min(1).max(500_000),
+      csv_text: z.string().min(1).max(500_000).refine(v.noControl, 'The file contains control characters. Re-export it as plain CSV'),
       ...(isAdmin ? { branch_id: v.id } : {}),
     }), req.body);
     const branchId = isAdmin ? b.branch_id : scope.branchId;

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { badRequest, unauthenticated } from '../errors.js';
+import { AppError, badRequest, unauthenticated } from '../errors.js';
 import { nowIso } from '../db.js';
 import { dummyHash, hashPassword, randomToken, sha256, verifyPassword } from '../security.js';
 import { authenticate, clearSessionCookie, csrfGuard, setSessionCookie } from '../middleware/index.js';
@@ -28,22 +28,33 @@ export function authRouter(db, config) {
     const { email: mail, password: pw } = parse(loginSchema, req.body);
     const user = db.prepare('SELECT * FROM users WHERE email = ?').get(mail);
     const ip = req.ip || 'unknown';
-    const attempt = db.prepare('SELECT * FROM login_attempts WHERE email = ? AND ip = ?').get(mail, ip);
-    const locked = attempt?.locked_until && Date.parse(attempt.locked_until) > Date.now();
+    const isLocked = () => {
+      const a = db.prepare('SELECT locked_until FROM login_attempts WHERE email = ? AND ip = ?').get(mail, ip);
+      return !!(a?.locked_until && Date.parse(a.locked_until) > Date.now());
+    };
+    const lockedBefore = isLocked();
     // Always run one scrypt, so response time doesn't reveal whether the e-mail exists.
     const ok = await verifyPassword(pw, user ? user.password_hash : await dummyHash(config.scryptN));
+    // Re-read the lock AFTER the await: parallel requests that all passed the first check must not
+    // each get a free guess once an earlier one has tripped the lock.
+    const locked = lockedBefore || isLocked();
     if (!user || locked || !user.active) {
       if (user) audit(db, { ip: req.ip, user: null }, 'login.rejected', 'user', user.id, { role, reason: locked ? 'locked' : 'inactive' });
       throw unauthenticated(GENERIC);
     }
     if (!ok) {
-      const prevFails = attempt?.fails ?? 0;
-      const fails = prevFails + 1;
-      const lockUntil = fails >= config.maxFailedLogins ? new Date(Date.now() + config.lockoutMs).toISOString() : null;
-      db.prepare(`INSERT INTO login_attempts (email, ip, fails, locked_until, updated_at) VALUES (?,?,?,?,?)
-                  ON CONFLICT(email, ip) DO UPDATE SET fails = excluded.fails, locked_until = excluded.locked_until, updated_at = excluded.updated_at`)
-        .run(mail, ip, lockUntil ? 0 : fails, lockUntil, nowIso());
-      audit(db, { ip: req.ip, user: null }, lockUntil ? 'login.locked' : 'login.failed', 'user', user.id, { role });
+      const lockUntil = new Date(Date.now() + config.lockoutMs).toISOString();
+      // One atomic statement: the increment happens inside SQLite, never from a value read earlier.
+      const row = db.prepare(`INSERT INTO login_attempts (email, ip, fails, locked_until, updated_at)
+                  VALUES (@mail, @ip, CASE WHEN 1 >= @max THEN 0 ELSE 1 END, CASE WHEN 1 >= @max THEN @lock END, @now)
+                  ON CONFLICT(email, ip) DO UPDATE SET
+                    fails = CASE WHEN fails + 1 >= @max THEN 0 ELSE fails + 1 END,
+                    locked_until = CASE WHEN fails + 1 >= @max THEN @lock ELSE locked_until END,
+                    updated_at = @now
+                  RETURNING locked_until`)
+        .get({ mail, ip, max: config.maxFailedLogins, lock: lockUntil, now: nowIso() });
+      const justLocked = row.locked_until === lockUntil;
+      audit(db, { ip: req.ip, user: null }, justLocked ? 'login.locked' : 'login.failed', 'user', user.id, { role });
       throw unauthenticated(GENERIC);
     }
     if (user.role !== role) {
@@ -79,8 +90,31 @@ export function authRouter(db, config) {
 
   r.post('/change-password', auth, csrfGuard, async (req, res) => {
     const body = parse(changeSchema, req.body);
+    // Wrong "current password" guesses are counted per user, so a hijacked session cannot be used
+    // to brute-force the real password. Five misses lock this form for the lockout period.
+    const key = `pwchange:${req.user.id}`;
+    const pwLocked = () => {
+      const a = db.prepare('SELECT locked_until FROM login_attempts WHERE email = ? AND ip = ?').get(key, 'user');
+      return !!(a?.locked_until && Date.parse(a.locked_until) > Date.now());
+    };
+    const tooMany = () => new AppError(429, 'RATE_LIMITED', 'Too many incorrect attempts. Try again in about 15 minutes');
+    if (pwLocked()) throw tooMany();
     const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
-    if (!(await verifyPassword(body.current_password, row.password_hash))) throw badRequest('Current password is incorrect');
+    const good = await verifyPassword(body.current_password, row.password_hash);
+    if (pwLocked()) throw tooMany();
+    if (!good) {
+      const lockUntil = new Date(Date.now() + config.lockoutMs).toISOString();
+      db.prepare(`INSERT INTO login_attempts (email, ip, fails, locked_until, updated_at)
+                  VALUES (@key, 'user', CASE WHEN 1 >= @max THEN 0 ELSE 1 END, CASE WHEN 1 >= @max THEN @lock END, @now)
+                  ON CONFLICT(email, ip) DO UPDATE SET
+                    fails = CASE WHEN fails + 1 >= @max THEN 0 ELSE fails + 1 END,
+                    locked_until = CASE WHEN fails + 1 >= @max THEN @lock ELSE locked_until END,
+                    updated_at = @now`)
+        .run({ key, max: config.maxFailedLogins, lock: lockUntil, now: nowIso() });
+      audit(db, req, 'password.change_failed', 'user', req.user.id);
+      throw badRequest('Current password is incorrect');
+    }
+    db.prepare('DELETE FROM login_attempts WHERE email = ? AND ip = ?').run(key, 'user');
     if (body.new_password === body.current_password) throw badRequest('Choose a password different from the current one');
     if (body.new_password.toLowerCase().includes(req.user.email.split('@')[0].toLowerCase()) && req.user.email.split('@')[0].length >= 4) {
       throw badRequest('Password must not contain your email name');
