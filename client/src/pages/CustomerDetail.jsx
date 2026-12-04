@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, qs } from '../api.js';
-import { useFetch } from '../components/hooks.js';
+import { useBranchManagers, useFetch } from '../components/hooks.js';
 import { Badge, Empty, ErrorBox, Field, Modal, Pager, Spinner, StatCard } from '../components/ui.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { CustomerForm } from './Customers.jsx';
@@ -53,19 +53,21 @@ function InteractionForm({ base, onClose, onSaved }) {
   );
 }
 
-export function FollowupForm({ base, onClose, onSaved }) {
+export function FollowupForm({ base, portal, branchId, onClose, onSaved }) {
   const toast = useToast();
-  const [f, setF] = useState({ kind: 'follow_up', title: '', details: '', priority: 'medium', due_at: '' });
+  const [f, setF] = useState({ kind: 'follow_up', title: '', details: '', priority: 'medium', due_at: '', assigned_to: '' });
   const s = useSubmit(() => { toast('Saved'); onSaved(); });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const managers = useBranchManagers(portal, branchId);
   return (
     <Modal title="New follow-up or inquiry" onClose={onClose}>
-      <form onSubmit={s.submit(() => api(`${base}/followups`, { method: 'POST', body: { ...f, due_at: f.due_at || null } }))}>
+      <form onSubmit={s.submit(() => api(`${base}/followups`, { method: 'POST', body: { ...f, due_at: f.due_at || null, assigned_to: f.assigned_to || null } }))}>
         {s.msg && <div className="error-box" role="alert">{s.msg}</div>}
         <div className="row">
           <Field label="Kind" error={s.errors.kind}>{(id) => <select id={id} value={f.kind} onChange={set('kind')}><option value="follow_up">Follow-up</option><option value="inquiry">Inquiry</option></select>}</Field>
           <Field label="Priority" error={s.errors.priority}>{(id) => <select id={id} value={f.priority} onChange={set('priority')}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>}</Field>
         </div>
+        <Field label="Assign to" error={s.errors.assigned_to}>{(id) => <select id={id} value={f.assigned_to} onChange={set('assigned_to')}><option value="">Unassigned</option>{(managers.data?.data || []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>}</Field>
         <Field label="Title *" error={s.errors.title}>{(id) => <input id={id} value={f.title} onChange={set('title')} maxLength={200} required />}</Field>
         <Field label="Details" error={s.errors.details}>{(id) => <textarea id={id} rows={3} maxLength={2000} value={f.details} onChange={set('details')} />}</Field>
         <Field label="Due date" error={s.errors.due_at}>{(id) => <input id={id} type="date" value={f.due_at} onChange={set('due_at')} />}</Field>
@@ -122,7 +124,8 @@ export default function CustomerDetail({ portal }) {
         <div className="tabs" role="tablist">
           {[['purchases', 'Purchases'], ['interactions', 'Interactions'], ['followups', 'Follow-ups & inquiries']].map(([key, t]) => <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{t}</button>)}
           <span className="spacer" />
-          <button className="btn small primary" onClick={() => setDlg(tab)}>+ {tab === 'purchases' ? 'Purchase' : tab === 'interactions' ? 'Interaction' : 'Follow-up'}</button>
+          {c.status !== 'active' && <span className="muted small">Inactive customer: new activity is blocked until reactivated.</span>}
+          <button className="btn small primary" disabled={c.status !== 'active'} title={c.status !== 'active' ? 'Reactivate the customer to record new activity' : undefined} onClick={() => setDlg(tab)}>+ {tab === 'purchases' ? 'Purchase' : tab === 'interactions' ? 'Interaction' : 'Follow-up'}</button>
         </div>
         <div className="tab-body">
           {tab === 'purchases' && <Tab base={base} kind="purchases" reloadKey={k} head={['Date', 'Items', 'Method', 'Amount', 'Recorded by']} renderRow={(p) => <tr key={p.id}><td>{dateTime(p.purchased_at)}</td><td>{p.description || '-'}</td><td>{p.payment_method === 'upi' ? 'UPI' : label(p.payment_method)}</td><td className="r">{money(p.amount_cents)}</td><td>{p.created_by_name || '-'}</td></tr>} />}
@@ -133,7 +136,7 @@ export default function CustomerDetail({ portal }) {
       {dlg === 'edit' && <CustomerForm portal={portal} initial={c} branches={branches.data?.data} onClose={() => setDlg(null)} onSaved={refresh} />}
       {dlg === 'purchases' && <PurchaseForm base={base} onClose={() => setDlg(null)} onSaved={refresh} />}
       {dlg === 'interactions' && <InteractionForm base={base} onClose={() => setDlg(null)} onSaved={refresh} />}
-      {dlg === 'followups' && <FollowupForm base={base} onClose={() => setDlg(null)} onSaved={refresh} />}
+      {dlg === 'followups' && <FollowupForm base={base} portal={portal} branchId={c.branch_id} onClose={() => setDlg(null)} onSaved={refresh} />}
     </div>
   );
 }

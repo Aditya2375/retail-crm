@@ -87,7 +87,7 @@ export default function Customers({ portal }) {
         <label>Status <select value={filters.status} onChange={setF('status')}><option value="">Any</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
         <label>Registered from <input type="date" value={filters.registered_from} onChange={setF('registered_from')} /></label>
         <label>to <input type="date" value={filters.registered_to} onChange={setF('registered_to')} /></label>
-        <label>Min spent (₹) <input type="number" min="0" step="100" value={filters.min_spent} onChange={setF('min_spent')} style={{ width: 110 }} /></label>
+        <label>Min spent (₹) <input type="number" min="0" step="100" value={filters.min_spent} onChange={setF('min_spent')} className="narrow" /></label>
         {hasFilter && <button className="btn small" onClick={() => { setFilters({ q: '', status: '', branch_id: '', registered_from: '', registered_to: '', min_spent: '' }); setPage(1); }}>Clear</button>}
       </div>
       {rangeBad && <div className="error-box">"Registered from" must be on or before "to".</div>}

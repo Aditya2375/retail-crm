@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { api, qs } from '../api.js';
 
 // Fetches on mount and whenever `deps` change. Ignores stale responses (fast typing / quick clicks).
 export function useFetch(fn, deps) {
@@ -13,6 +14,17 @@ export function useFetch(fn, deps) {
   }, deps);
   useEffect(() => { run(); return () => { tick.current++; }; }, [run]);
   return { ...state, reload: run };
+}
+
+// Active managers of one branch, for assign-to dropdowns. Managers always see their
+// own branch (server reads it from the session); admins must pass the branch id.
+export function useBranchManagers(portal, branchId) {
+  return useFetch(
+    () => (portal === 'admin'
+      ? (branchId ? api(`/api/admin/managers${qs({ branch_id: branchId, active: true })}`) : Promise.resolve({ data: [] }))
+      : api('/api/manager/branch/managers')),
+    [portal, branchId],
+  );
 }
 
 export function useDebounced(value, ms = 300) {

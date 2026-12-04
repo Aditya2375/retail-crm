@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api, setCsrf, setUnauthorizedHandler } from './api.js';
+import { setTz } from './format.js';
 
 const Ctx = createContext(null);
 export const useAuth = () => useContext(Ctx);
@@ -8,7 +9,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
 
-  const apply = useCallback((res) => { setCsrf(res?.csrfToken ?? null); setUser(res?.user ?? null); }, []);
+  const apply = useCallback((res) => { setCsrf(res?.csrfToken ?? null); setUser(res?.user ?? null); if (res?.timezone) setTz(res.timezone); }, []);
 
   useEffect(() => {
     setUnauthorizedHandler(() => { setCsrf(null); setUser(null); });

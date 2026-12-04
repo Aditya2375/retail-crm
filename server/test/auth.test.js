@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { startServer, Client, adminClient, managerClient, DEMO } from './helpers.js';
 
 let S;
-before(async () => { S = await startServer(); });
+before(async () => { S = await startServer({ trustProxy: true }); });
 after(async () => { await S.close(); });
 
 test('admin and manager portals reject the other role with the same generic error', async () => {
@@ -45,13 +45,26 @@ test('no session -> 401 on every protected prefix; logout destroys session', asy
   assert.equal((await replay.get('/api/manager/customers')).status, 401);
 });
 
-test('account locks after repeated wrong passwords, then correct password is also refused', async () => {
+test('lockout is per email+IP: a stranger cannot lock the real user out', async () => {
+  const attackerIp = { 'X-Forwarded-For': '6.6.6.6' }, realIp = { 'X-Forwarded-For': '1.1.1.1' };
   const c = new Client(S.base);
-  for (let i = 0; i < 5; i++) assert.equal((await c.login('manager', 'manager5@retailchain.test', 'Wrong-pass-1')).status, 401);
-  const r = await c.login('manager', 'manager5@retailchain.test', DEMO.managerPassword);
-  assert.equal(r.status, 401);
-  S.db.prepare("UPDATE users SET locked_until = NULL WHERE email = 'manager5@retailchain.test'").run();
-  assert.equal((await c.login('manager', 'manager5@retailchain.test', DEMO.managerPassword)).status, 200);
+  for (let i = 0; i < 5; i++) assert.equal((await c.login('admin', 'admin@retailchain.test', 'Wrong-pass-1', attackerIp)).status, 401);
+  // attacker's IP is now locked, even with the right password
+  assert.equal((await new Client(S.base).login('admin', 'admin@retailchain.test', DEMO.admin.password, attackerIp)).status, 401);
+  // the real admin, from another IP, is unaffected
+  assert.equal((await new Client(S.base).login('admin', 'admin@retailchain.test', DEMO.admin.password, realIp)).status, 200);
+  // lock expires
+  S.db.prepare('UPDATE login_attempts SET locked_until = ?').run(new Date(Date.now() - 1000).toISOString());
+  assert.equal((await new Client(S.base).login('admin', 'admin@retailchain.test', DEMO.admin.password, attackerIp)).status, 200);
+});
+
+test('a successful login clears that IP\'s failure count', async () => {
+  const ip = { 'X-Forwarded-For': '2.2.2.2' };
+  const c = new Client(S.base);
+  for (let i = 0; i < 4; i++) await c.login('manager', 'manager5@retailchain.test', 'Wrong-pass-1', ip);
+  assert.equal((await c.login('manager', 'manager5@retailchain.test', DEMO.managerPassword, ip)).status, 200);
+  for (let i = 0; i < 4; i++) await new Client(S.base).login('manager', 'manager5@retailchain.test', 'Wrong-pass-1', ip);
+  assert.equal((await new Client(S.base).login('manager', 'manager5@retailchain.test', DEMO.managerPassword, ip)).status, 200, '4+4 failures split by a success never lock');
 });
 
 test('login validation: malformed bodies are rejected, extra fields refused, SQL-ish input is just a wrong password', async () => {
@@ -123,10 +136,10 @@ test('idle and absolute session expiry', async () => {
 
 test('manager without a branch, or on an inactive branch, gets nothing', async () => {
   const admin = await adminClient(S.base);
-  const c = await admin.post('/api/admin/managers', { name: 'No Branch', email: 'nobranch@retailchain.test', password: 'Passw0rd!Long' });
+  const c = await admin.post('/api/admin/managers', { name: 'No Branch', email: 'nobranch@retailchain.test', password: 'Zebra!Garden77x' });
   assert.equal(c.status, 201);
   const m = new Client(S.base);
-  await m.login('manager', 'nobranch@retailchain.test', 'Passw0rd!Long');
+  await m.login('manager', 'nobranch@retailchain.test', 'Zebra!Garden77x');
   S.db.prepare('UPDATE users SET must_change_password = 0 WHERE email = ?').run('nobranch@retailchain.test');
   const r = await m.get('/api/manager/customers');
   assert.equal(r.status, 403); assert.equal(r.body.error.code, 'NO_BRANCH');

@@ -1,17 +1,20 @@
 import { badRequest } from '../errors.js';
 import { nowIso } from '../db.js';
 import { branchWhere } from './scope.js';
+import { localDate, shiftSql, tz } from './tz.js';
 
 const DAY = 86_400_000;
 const iso = (ms) => new Date(ms).toISOString();
 
 // Range is [from 00:00Z, to+1day 00:00Z). Default: the last 30 days including today.
 export function resolveRange({ from, to }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
   const toDate = to ?? today;
   const fromDate = from ?? new Date(Date.parse(`${toDate}T00:00:00Z`) - 29 * DAY).toISOString().slice(0, 10);
-  const start = Date.parse(`${fromDate}T00:00:00Z`);
-  const end = Date.parse(`${toDate}T00:00:00Z`) + DAY;
+  // Local midnight expressed as a UTC instant.
+  const off = tz.offsetMin * 60_000;
+  const start = Date.parse(`${fromDate}T00:00:00Z`) - off;
+  const end = Date.parse(`${toDate}T00:00:00Z`) + DAY - off;
   if (end <= start) throw badRequest('"from" must not be after "to"');
   const days = Math.round((end - start) / DAY);
   if (days > 3660) throw badRequest("Date range too large (max 10 years)");
@@ -41,7 +44,7 @@ export function summary(db, scope, range, branchId = null) {
   const p = [];
   const bw = branchWhere(scope, 'c.branch_id', p, branchId);
   const totals = db.prepare(`SELECT COUNT(*) AS total_customers, COALESCE(SUM(c.status='active'),0) AS active_customers FROM customers c WHERE ${bw}`).get(...p);
-  const p2 = [nowIso()];
+  const p2 = [localDate()];
   const bw2 = branchWhere(scope, 'branch_id', p2, branchId);
   const f = db.prepare(
     `SELECT COALESCE(SUM(status IN ('open','in_progress')),0) AS open_followups,
@@ -71,12 +74,13 @@ function assertGranularity(range, granularity) {
 
 function buckets(range, granularity) {
   const keys = [];
-  const s = new Date(range.start), e = Date.parse(range.end);
+  const off = tz.offsetMin * 60_000;
+  const s = new Date(Date.parse(range.start) + off), e = Date.parse(range.end) + off;
   if (granularity === 'month') {
     let y = s.getUTCFullYear(), m = s.getUTCMonth();
     while (Date.UTC(y, m, 1) < e) { keys.push(`${y}-${String(m + 1).padStart(2, '0')}`); m++; if (m > 11) { m = 0; y++; } }
   } else {
-    for (let t = Date.parse(range.start); t < e; t += DAY) keys.push(iso(t).slice(0, 10));
+    for (let t = Date.parse(range.start) + off; t < e; t += DAY) keys.push(iso(t).slice(0, 10));
   }
   return keys;
 }
@@ -87,7 +91,7 @@ export function salesTrend(db, scope, range, granularity, branchId = null) {
   const p = [];
   const bw = branchWhere(scope, 'branch_id', p, branchId);
   const rows = db.prepare(
-    `SELECT substr(purchased_at,1,${keyLen(granularity)}) AS k, SUM(amount_cents) AS revenue_cents, COUNT(*) AS orders
+    `SELECT substr(datetime(purchased_at, '${shiftSql()}'),1,${keyLen(granularity)}) AS k, SUM(amount_cents) AS revenue_cents, COUNT(*) AS orders
      FROM purchases WHERE ${bw} AND purchased_at >= ? AND purchased_at < ? GROUP BY k`,
   ).all(...p, range.start, range.end);
   const m = new Map(rows.map((r) => [r.k, r]));
@@ -99,7 +103,7 @@ export function acquisitionTrend(db, scope, range, granularity, branchId = null)
   const p = [];
   const bw = branchWhere(scope, 'branch_id', p, branchId);
   const rows = db.prepare(
-    `SELECT substr(registered_at,1,${keyLen(granularity)}) AS k, COUNT(*) AS n FROM customers
+    `SELECT substr(datetime(registered_at, '${shiftSql()}'),1,${keyLen(granularity)}) AS k, COUNT(*) AS n FROM customers
      WHERE ${bw} AND registered_at >= ? AND registered_at < ? GROUP BY k`,
   ).all(...p, range.start, range.end);
   const m = new Map(rows.map((r) => [r.k, r.n]));
@@ -125,7 +129,7 @@ export function branchPerformance(db, range) {
      LEFT JOIN (SELECT branch_id, SUM(status IN ('open','in_progress')) open_followups,
                 SUM(status IN ('open','in_progress') AND due_at IS NOT NULL AND substr(due_at,1,10) < substr(?,1,10)) overdue_followups FROM followups GROUP BY branch_id) f ON f.branch_id = b.id
      ORDER BY revenue_cents DESC, b.name`,
-  ).all(range.start, range.end, range.prevStart, range.prevEnd, range.start, range.end, nowIso());
+  ).all(range.start, range.end, range.prevStart, range.prevEnd, range.start, range.end, localDate());
   const totalRevenue = rows.reduce((a, r) => a + r.revenue_cents, 0);
   return rows.map((r, i) => ({
     ...r, rank: i + 1,

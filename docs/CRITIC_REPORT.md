@@ -26,5 +26,20 @@ Found and fixed by this pass:
 ## Browser end-to-end run (real Chrome, headless)
 Created branch, duplicate-branch error, manager creation with one-time password, forced password change, manager bounced from /admin, admin bounced from /manager, add customer, record purchase, log interaction (HTML shown as text), follow-up, mark done, foreign customer URL shows not found, sign out, admin sees the new data and audit trail. Zero console or page errors. Screenshots at 1366px and 820px in docs/screens.
 
+## Pass C: independent reviewer (second round)
+Method: a fresh reviewer agent with no knowledge of the fixes above ran roughly 100 live attacks against the running server and read the code. Verdict: no critical or high issues; isolation, roles, CSRF and validation held. Everything it did find was fixed:
+
+1. Purchase amount accepted `0` and negative-looking edge input at one boundary. Now minimum 0.01, with a test.
+2. Lockout was per account, so an attacker who knew an email could lock the real user out. Moved to a `login_attempts` table keyed by email + IP: the attacker's network locks, the real user's network does not, and success clears the counter. Admin password resets also clear it.
+3. CSV formula guard also rewrote plain phone numbers like `+9198765...`. Clean phones now pass through untouched.
+4. Deactivating or moving a manager left follow-ups pointing at them. Assignments are now cleared on deactivate or branch move.
+5. Managers had no way to see colleague names for the assign-to dropdown. Added `GET /api/manager/branch/managers` (caller's branch only, ids and names, no emails), with isolation tests.
+6. Inactive customers could still receive new purchases, interactions and follow-ups. Now blocked at the service layer (existing open follow-ups stay editable) and the buttons are disabled in the UI with an explanation.
+7. The password policy accepted weak-but-technically-valid choices. Added a deny-list of common words and patterns.
+8. Reports grouped by UTC day, so Indian sales after midnight landed on the wrong day. Reports, overdue checks and date filters now use the business timezone (Asia/Kolkata by default, env-configurable), and the UI formats timestamps in the same zone.
+9. A date-only registration compared against an exact purchase timestamp could reject a valid same-day purchase. Day-level values now compare at day level.
+
+Also hardened: Content-Security-Policy no longer allows inline styles.
+
 ## Honest limits
-These passes were run by the builder agent as separate adversarial passes, not by a different model or person. They cannot prove there are no bugs. Not tested: very large datasets, real mobile phones, Safari/Firefox, multi-server deployment. Reports use UTC day boundaries. See WALKTHROUGH section 9.
+Passes A and B were run by the builder agent as separate adversarial passes; pass C was a fresh independent agent. None of this can prove there are no bugs. Not tested: very large datasets, real mobile phones, Safari/Firefox, multi-server deployment. See WALKTHROUGH section 9.

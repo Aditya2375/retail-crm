@@ -22,13 +22,20 @@ export const optPhone = z.preprocess(
   z.string().regex(/^\+?\d{7,15}$/, 'Enter a valid phone number (7-15 digits)').nullable().optional(),
 );
 
+// Small deny-list of the passwords people actually pick. Matched case-insensitively as substrings.
+const WEAK = ['password', 'passw0rd', 'qwerty', 'letmein', 'welcome', 'iloveyou', 'changeme', 'admin123', 'abc123', 'monkey', 'dragon', 'football', 'master123', 'login123', 'retailcrm', 'chain123'];
+const isWeak = (p) => {
+  const l = p.toLowerCase();
+  return WEAK.some((w) => l.includes(w)) || /(.)\1{5,}/.test(l) || /0123|1234|2345|3456|4567|5678|6789|abcd|bcde|cdef/.test(l) && !/[^a-z0-9]/i.test(l);
+};
 export const password = z
   .string()
   .min(10, 'Password must be at least 10 characters')
   .max(128, 'Password must be at most 128 characters')
   .regex(/[a-z]/, 'Password needs a lowercase letter')
   .regex(/[A-Z]/, 'Password needs an uppercase letter')
-  .regex(/\d/, 'Password needs a digit');
+  .regex(/\d/, 'Password needs a digit')
+  .refine((p) => !isWeak(p), 'That password is too common or predictable. Choose something less guessable');
 
 export const id = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 
@@ -57,7 +64,7 @@ export const dateOnly = z.string().trim().regex(ISO_DATE).refine(validDate, 'Inv
 // Amount arrives as a decimal number (e.g. 1499.50) and is stored as integer cents.
 export const amount = z
   .number({ error: 'Amount must be a number' })
-  .positive('Amount must be greater than 0')
+  .min(0.01, 'Minimum amount is 0.01')
   .max(10_000_000, 'Amount is too large')
   .refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, 'At most 2 decimal places')
   .transform((n) => Math.round(n * 100));

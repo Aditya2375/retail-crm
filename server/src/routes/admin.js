@@ -133,6 +133,10 @@ export function adminCoreRouter(db, config) {
       db.prepare('UPDATE users SET name=?, email=?, branch_id=?, active=?, updated_at=? WHERE id=?').run(m.name, m.email, m.branch_id ?? null, m.active, nowIso(), id);
       // Deactivation / branch change / email change: kill live sessions so it is immediate.
       if (!m.active || m.branch_id !== cur.branch_id || m.email !== cur.email) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+      // Open work must not stay assigned to someone who left the branch or was deactivated.
+      if (!m.active || m.branch_id !== cur.branch_id) {
+        db.prepare("UPDATE followups SET assigned_to = NULL, updated_at = ? WHERE assigned_to = ? AND status IN ('open','in_progress')").run(nowIso(), id);
+      }
     })();
     audit(db, req, 'manager.updated', 'user', id, { fields: Object.keys(patch), from_branch: cur.branch_id, to_branch: m.branch_id ?? null });
     res.json(db.prepare(`${managerSelect} AND u.id = ?`).get(id));
@@ -145,8 +149,9 @@ export function adminCoreRouter(db, config) {
     const temp = generatePassword();
     const hash = await hashPassword(temp, config.scryptN);
     db.transaction(() => {
-      db.prepare('UPDATE users SET password_hash=?, must_change_password=1, failed_logins=0, locked_until=NULL, updated_at=? WHERE id=?').run(hash, nowIso(), id);
+      db.prepare('UPDATE users SET password_hash=?, must_change_password=1, updated_at=? WHERE id=?').run(hash, nowIso(), id);
       db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+      db.prepare('DELETE FROM login_attempts WHERE email = ?').run(db.prepare('SELECT email FROM users WHERE id = ?').get(id).email);
     })();
     audit(db, req, 'manager.password_reset', 'user', id);
     res.json({ temporary_password: temp });

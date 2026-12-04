@@ -189,3 +189,64 @@ test('a follow-up due today is not overdue until the day is over', async () => {
   const b = (await m1.post(`/api/manager/customers/${c.id}/followups`, { title: 'yesterday', due_at: yesterday })).body;
   assert.equal(a.overdue, 0); assert.equal(b.overdue, 1);
 });
+
+test('sub-cent amounts are rejected cleanly (400, never 500)', async () => {
+  const c = (await m1.post('/api/manager/customers', { name: 'Tiny Buyer', phone: '9000000003' })).body;
+  for (const amount of [0.001, 1e-9, 0.004, 0.009999]) {
+    const r = await m1.post(`/api/manager/customers/${c.id}/purchases`, { amount, payment_method: 'cash' });
+    assert.equal(r.status, 400, String(amount));
+  }
+  assert.equal((await m1.post(`/api/manager/customers/${c.id}/purchases`, { amount: 0.01, payment_method: 'cash' })).status, 201);
+});
+
+test('weak and predictable passwords are refused', async () => {
+  for (const pw of ['Password1234', 'Welcome12345', 'Qwerty12345x', 'Abcd123456A', 'Aaaaaaaaaa1A', 'Passw0rd2026X', 'Changeme2026']) {
+    const r = await admin.post('/api/admin/managers', { name: 'Weak One', email: `weak${Math.random().toString(36).slice(2)}@x.com`, password: pw });
+    assert.equal(r.status, 400, pw);
+  }
+  assert.equal((await admin.post('/api/admin/managers', { name: 'Strong One', email: 'strong.one@x.com', password: 'Quokka!Ridge-52' })).status, 201);
+});
+
+test('CSV: phones stay clean, other text cells are formula-guarded', async () => {
+  await admin.post('/api/admin/customers', { name: 'Phone Clean', email: 'phone.clean@example.com', phone: '+919876500000', city: '=cmd', branch_id: S.branchIds[0] });
+  const r = await admin.get('/api/admin/customers/export.csv?q=phone.clean');
+  const row = r.text.trim().split('\r\n')[1];
+  assert.ok(row.includes(',+919876500000,'), row);
+  assert.ok(row.includes(",'=cmd,"), row);
+});
+
+test('inactive customers are read-only for new records, everywhere', async () => {
+  const c = (await m1.post('/api/manager/customers', { name: 'Went Quiet', phone: '9000000004' })).body;
+  const fu = (await m1.post(`/api/manager/customers/${c.id}/followups`, { title: 'before' })).body;
+  await m1.patch(`/api/manager/customers/${c.id}`, { status: 'inactive' });
+  assert.equal((await m1.post(`/api/manager/customers/${c.id}/purchases`, { amount: 5, payment_method: 'cash' })).status, 400);
+  assert.equal((await m1.post(`/api/manager/customers/${c.id}/interactions`, { type: 'note', summary: 'x' })).status, 400);
+  assert.equal((await m1.post(`/api/manager/customers/${c.id}/followups`, { title: 'x' })).status, 400);
+  assert.equal((await m1.patch(`/api/manager/followups/${fu.id}`, { status: 'done' })).status, 200, 'existing follow-ups can still be closed');
+  await m1.patch(`/api/manager/customers/${c.id}`, { status: 'active' });
+  assert.equal((await m1.post(`/api/manager/customers/${c.id}/interactions`, { type: 'note', summary: 'back' })).status, 201);
+});
+
+test('purchase earlier than registration time is refused; date-only on registration day is fine', async () => {
+  const reg = new Date(Date.now() - 3600_000).toISOString();
+  const c = (await m1.post('/api/manager/customers', { name: 'Fresh Face', phone: '9000000005', registered_at: reg })).body;
+  assert.equal((await m1.post(`/api/manager/customers/${c.id}/purchases`, { amount: 5, payment_method: 'cash', purchased_at: new Date(Date.now() - 2 * 3600_000).toISOString() })).status, 400);
+  assert.equal((await m1.post(`/api/manager/customers/${c.id}/purchases`, { amount: 5, payment_method: 'cash', purchased_at: reg.slice(0, 10) })).status, 201);
+  assert.equal((await m1.post(`/api/manager/customers/${c.id}/purchases`, { amount: 5, payment_method: 'cash' })).status, 201);
+});
+
+test('reports bucket by local (IST) day, not UTC day', async () => {
+  const c = (await m1.post('/api/manager/customers', { name: 'Night Owl', phone: '9000000006', registered_at: '2026-01-01' })).body;
+  const day = async () => (await m1.get('/api/manager/reports/sales-trend?from=2026-11-10&to=2026-11-12')).body.points;
+  const before = await day();
+  // 20:00 UTC on Nov 10 is 01:30 IST on Nov 11
+  assert.equal((await m1.post(`/api/manager/customers/${c.id}/purchases`, { amount: 100, payment_method: 'cash', purchased_at: '2026-11-10T20:00:00.000Z' })).status, 201);
+  const after = await day();
+  assert.deepEqual(after.map((p) => p.period), ['2026-11-10', '2026-11-11', '2026-11-12']);
+  assert.equal(after[1].revenue_cents - before[1].revenue_cents, 10000);
+  assert.equal(after[0].revenue_cents, before[0].revenue_cents);
+  // range edges are local midnight: an 18:29 UTC purchase on Nov 12 (23:59 IST) is inside Nov 12
+  await m1.post(`/api/manager/customers/${c.id}/purchases`, { amount: 7, payment_method: 'cash', purchased_at: '2026-11-12T18:29:00.000Z' });
+  assert.equal((await day())[2].revenue_cents - after[2].revenue_cents, 700);
+  assert.equal((await m1.get('/api/manager/reports/summary')).body.range.to, new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10));
+});

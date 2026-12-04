@@ -105,6 +105,12 @@ export function updateCustomer(db, scope, customerId, patch) {
   return existing;
 }
 
+// Rule: an INACTIVE customer is read-only for new records (purchases, interactions, follow-ups).
+// Reactivate first. Existing follow-ups can still be closed or edited.
+export function assertActive(customer, what) {
+  if (customer.status !== 'active') throw badRequest(`This customer is inactive. Reactivate them before adding ${what}.`);
+}
+
 // ---- child records ---------------------------------------------------------
 // Each child insert copies branch_id from the customer that was just looked up inside the
 // scope. The client never supplies it; the composite FK in the schema double-checks it.
@@ -119,9 +125,13 @@ export function listPurchases(db, scope, customerId, { page, pageSize }) {
 }
 export function addPurchase(db, scope, user, customerId, b) {
   const c = getCustomer(db, scope, customerId);
-  if (c.status !== 'active') throw badRequest('This customer is inactive. Reactivate them before recording a purchase.');
+  assertActive(c, 'a purchase');
   const purchasedAt = b.purchased_at ?? nowIso();
-  if (purchasedAt < c.registered_at.slice(0, 10)) throw badRequest('Purchase date cannot be before the customer registered', { purchased_at: 'Before registration date' });
+  // A date-only purchase (stored as midnight UTC) is compared by day; a purchase with a real
+  // time must not be earlier than the registration moment itself.
+  const dateOnly = purchasedAt.endsWith('T00:00:00.000Z');
+  const tooEarly = dateOnly ? purchasedAt.slice(0, 10) < c.registered_at.slice(0, 10) : purchasedAt < c.registered_at;
+  if (tooEarly) throw badRequest('Purchase date cannot be before the customer registered', { purchased_at: 'Before registration date' });
   const r = db.prepare(
     `INSERT INTO purchases (customer_id, branch_id, amount_cents, description, payment_method, purchased_at, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)`,
   ).run(customerId, c.branch_id, b.amount, b.description ?? null, b.payment_method, purchasedAt, user.id, nowIso());
@@ -139,6 +149,7 @@ export function listInteractions(db, scope, customerId, { page, pageSize }) {
 }
 export function addInteraction(db, scope, user, customerId, b) {
   const c = getCustomer(db, scope, customerId);
+  assertActive(c, 'an interaction');
   const r = db.prepare(
     `INSERT INTO interactions (customer_id, branch_id, type, summary, occurred_at, created_by, created_at) VALUES (?,?,?,?,?,?,?)`,
   ).run(customerId, c.branch_id, b.type, b.summary, b.occurred_at ?? nowIso(), user.id, nowIso());
@@ -147,16 +158,18 @@ export function addInteraction(db, scope, user, customerId, b) {
 
 export function customersToCsv(rows) {
   // Cells beginning with = + - @ tab or CR are prefixed with ' so Excel never runs them as formulas.
-  const cell = (v) => {
+  const cell = (v, kind = 'text') => {
     let s = v == null ? '' : String(v);
-    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    // Plain phone numbers and numbers are safe; every other text cell is guarded.
+    const safeNumber = kind === 'phone' && /^\+?\d{7,15}$/.test(s);
+    if (!safeNumber && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const head = ['id', 'branch', 'name', 'email', 'phone', 'city', 'status', 'registered_at', 'purchases', 'total_spent', 'last_purchase_at'];
   const lines = [head.join(',')];
   for (const r of rows) {
-    lines.push([r.id, r.branch_name, r.name, r.email, r.phone, r.city, r.status, r.registered_at, r.purchase_count,
-      (r.total_spent_cents / 100).toFixed(2), r.last_purchase_at].map(cell).join(','));
+    lines.push([r.id, r.branch_name, r.name, r.email, [r.phone, 'phone'], r.city, r.status, r.registered_at, r.purchase_count,
+      (r.total_spent_cents / 100).toFixed(2), r.last_purchase_at].map((v) => (Array.isArray(v) ? cell(v[0], v[1]) : cell(v))).join(','));
   }
   return lines.join('\r\n') + '\r\n';
 }

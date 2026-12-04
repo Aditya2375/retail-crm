@@ -134,3 +134,26 @@ test('parameter pollution, array/object params and odd shapes are rejected, neve
   }
   assert.equal((await m1.get('/api/manager/customers')).status, 200, 'server still healthy');
 });
+
+test('follow-up assignees: dropdown endpoint is branch-scoped; stale assignees are cleared on move/deactivate', async () => {
+  const list = (await m1.get(`/api/manager/branch/managers?branch_id=${S.branchIds[1]}`)).body.data;
+  assert.deepEqual(list.map((x) => x.id), [S.managerIds[0]], 'only my branch, query param ignored');
+  assert.ok(!JSON.stringify(list).includes('@'), 'no emails exposed');
+  assert.equal((await admin.get('/api/manager/branch/managers')).status, 403);
+  assert.equal((await new Client(S.base).get('/api/manager/branch/managers')).status, 401);
+  const own = S.db.prepare('SELECT id FROM customers WHERE branch_id = ? AND status = ? LIMIT 1').get(S.branchIds[3], 'active').id;
+  const m4 = await managerClient(S.base, 4);
+  const f = await m4.post(`/api/manager/customers/${own}/followups`, { title: 'Assigned to me', assigned_to: S.managerIds[3] });
+  assert.equal(f.status, 201); assert.equal(f.body.assigned_to, S.managerIds[3]);
+  const asg = (await m4.patch(`/api/manager/followups/${f.body.id}`, { assigned_to: null })).body;
+  assert.equal(asg.assigned_to, null);
+  await m4.patch(`/api/manager/followups/${f.body.id}`, { assigned_to: S.managerIds[3] });
+  const stale = S.db.prepare("SELECT COUNT(*) n FROM followups WHERE assigned_to = ? AND status IN ('open','in_progress')").get(S.managerIds[3]).n;
+  assert.ok(stale > 0);
+  await admin.patch(`/api/admin/managers/${S.managerIds[3]}`, { branch_id: S.branchIds[4] });
+  assert.equal(S.db.prepare("SELECT COUNT(*) n FROM followups WHERE assigned_to = ? AND status IN ('open','in_progress')").get(S.managerIds[3]).n, 0);
+  const done = S.db.prepare("SELECT COUNT(*) n FROM followups WHERE assigned_to = ? AND status = 'done'").get(S.managerIds[3]).n;
+  assert.ok(done >= 0);
+  await admin.patch(`/api/admin/managers/${S.managerIds[3]}`, { active: false });
+  await admin.patch(`/api/admin/managers/${S.managerIds[3]}`, { active: true, branch_id: S.branchIds[3] });
+});

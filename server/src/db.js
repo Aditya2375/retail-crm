@@ -28,14 +28,23 @@ CREATE TABLE IF NOT EXISTS users (
   branch_id            INTEGER REFERENCES branches(id),
   active               INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
   must_change_password INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0,1)),
-  failed_logins        INTEGER NOT NULL DEFAULT 0,
-  locked_until         TEXT,
   last_login_at        TEXT,
   created_at           TEXT NOT NULL,
   updated_at           TEXT NOT NULL,
   CHECK (role = 'manager' OR branch_id IS NULL)
 );
 CREATE INDEX IF NOT EXISTS idx_users_branch ON users(branch_id);
+
+-- Lockout is per (email + client IP), so a stranger guessing an admin's password can lock out
+-- only their own IP, never the real admin signing in from somewhere else.
+CREATE TABLE IF NOT EXISTS login_attempts (
+  email        TEXT NOT NULL COLLATE NOCASE,
+  ip           TEXT NOT NULL,
+  fails        INTEGER NOT NULL DEFAULT 0,
+  locked_until TEXT,
+  updated_at   TEXT NOT NULL,
+  PRIMARY KEY (email, ip)
+);
 
 CREATE TABLE IF NOT EXISTS sessions (
   id           TEXT PRIMARY KEY,               -- sha256 of the cookie token, never the token itself

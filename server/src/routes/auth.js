@@ -17,6 +17,7 @@ export function authRouter(db, config) {
 
   function publicUser(u, csrf) {
     return {
+      timezone: config.reportTzName,
       user: { id: u.id, name: u.name, email: u.email, role: u.role, branch_id: u.branch_id ?? null, branch_name: u.branch_name ?? null, must_change_password: !!u.must_change_password },
       csrfToken: csrf,
     };
@@ -26,7 +27,9 @@ export function authRouter(db, config) {
   const login = (role) => async (req, res) => {
     const { email: mail, password: pw } = parse(loginSchema, req.body);
     const user = db.prepare('SELECT * FROM users WHERE email = ?').get(mail);
-    const locked = user?.locked_until && Date.parse(user.locked_until) > Date.now();
+    const ip = req.ip || 'unknown';
+    const attempt = db.prepare('SELECT * FROM login_attempts WHERE email = ? AND ip = ?').get(mail, ip);
+    const locked = attempt?.locked_until && Date.parse(attempt.locked_until) > Date.now();
     // Always run one scrypt, so response time doesn't reveal whether the e-mail exists.
     const ok = await verifyPassword(pw, user ? user.password_hash : await dummyHash(config.scryptN));
     if (!user || locked || !user.active) {
@@ -34,9 +37,12 @@ export function authRouter(db, config) {
       throw unauthenticated(GENERIC);
     }
     if (!ok) {
-      const fails = user.failed_logins + 1;
+      const prevFails = attempt?.fails ?? 0;
+      const fails = prevFails + 1;
       const lockUntil = fails >= config.maxFailedLogins ? new Date(Date.now() + config.lockoutMs).toISOString() : null;
-      db.prepare('UPDATE users SET failed_logins = ?, locked_until = ? WHERE id = ?').run(lockUntil ? 0 : fails, lockUntil, user.id);
+      db.prepare(`INSERT INTO login_attempts (email, ip, fails, locked_until, updated_at) VALUES (?,?,?,?,?)
+                  ON CONFLICT(email, ip) DO UPDATE SET fails = excluded.fails, locked_until = excluded.locked_until, updated_at = excluded.updated_at`)
+        .run(mail, ip, lockUntil ? 0 : fails, lockUntil, nowIso());
       audit(db, { ip: req.ip, user: null }, lockUntil ? 'login.locked' : 'login.failed', 'user', user.id, { role });
       throw unauthenticated(GENERIC);
     }
@@ -47,7 +53,9 @@ export function authRouter(db, config) {
     const token = randomToken(32);
     const csrf = randomToken(24);
     const now = nowIso();
-    db.prepare('UPDATE users SET failed_logins = 0, locked_until = NULL, last_login_at = ? WHERE id = ?').run(now, user.id);
+    db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(now, user.id);
+    db.prepare('DELETE FROM login_attempts WHERE email = ? AND ip = ?').run(mail, ip);
+    db.prepare('DELETE FROM login_attempts WHERE updated_at < ?').run(new Date(Date.now() - 24 * 3_600_000).toISOString());
     db.prepare('INSERT INTO sessions (id, user_id, csrf_token, created_at, last_seen_at, expires_at, ip, user_agent) VALUES (?,?,?,?,?,?,?,?)')
       .run(sha256(token), user.id, csrf, now, now, new Date(Date.now() + config.sessionAbsoluteMs).toISOString(), req.ip ?? null, (req.get('user-agent') || '').slice(0, 200));
     // Opportunistic cleanup of dead sessions.
@@ -79,7 +87,7 @@ export function authRouter(db, config) {
     }
     const hash = await hashPassword(body.new_password, config.scryptN);
     db.transaction(() => {
-      db.prepare('UPDATE users SET password_hash = ?, must_change_password = 0, failed_logins = 0, locked_until = NULL, updated_at = ? WHERE id = ?').run(hash, nowIso(), req.user.id);
+      db.prepare('UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?').run(hash, nowIso(), req.user.id);
       // Every OTHER session of this user is killed; the current one is kept.
       db.prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?').run(req.user.id, req.session.id);
     })();

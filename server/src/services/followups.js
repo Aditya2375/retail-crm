@@ -1,7 +1,8 @@
 import { badRequest, notFound } from '../errors.js';
 import { nowIso } from '../db.js';
-import { getCustomer } from './customers.js';
+import { assertActive, getCustomer } from './customers.js';
 import { branchWhere } from './scope.js';
+import { localDate } from './tz.js';
 
 function assertAssignee(db, assignedTo, branchId) {
   if (assignedTo == null) return;
@@ -15,7 +16,7 @@ const SELECT = `SELECT f.*, c.name AS customer_name, b.name AS branch_name, a.na
   LEFT JOIN users a ON a.id = f.assigned_to`;
 
 export function listFollowups(db, scope, q) {
-  const now = nowIso();
+  const now = localDate();
   const params = [now];
   const where = [branchWhere(scope, 'f.branch_id', params, q.branch_id)];
   if (q.customer_id) { where.push('f.customer_id = ?'); params.push(q.customer_id); }
@@ -35,7 +36,7 @@ export function listFollowups(db, scope, q) {
 }
 
 export function getFollowup(db, scope, followupId) {
-  const params = [nowIso(), followupId];
+  const params = [localDate(), followupId];
   const bw = branchWhere(scope, 'f.branch_id', params);
   const row = db.prepare(`${SELECT} WHERE f.id = ? AND ${bw}`).get(...params);
   if (!row) throw notFound('Follow-up not found');
@@ -44,6 +45,7 @@ export function getFollowup(db, scope, followupId) {
 
 export function createFollowup(db, scope, user, customerId, b) {
   const c = getCustomer(db, scope, customerId);
+  assertActive(c, 'a follow-up');
   assertAssignee(db, b.assigned_to, c.branch_id);
   const now = nowIso();
   const r = db.prepare(

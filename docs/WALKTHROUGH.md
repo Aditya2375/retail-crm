@@ -33,21 +33,21 @@ Folders: `routes` talk HTTP, `services` hold business rules and SQL, `validation
 
 ## 4. Database design
 
-Tables: `branches`, `users` (role admin or manager, manager has one `branch_id`), `sessions`, `customers`, `purchases`, `interactions`, `followups` (follow-up or inquiry), `audit_log`.
+Tables: `branches`, `users` (role admin or manager, manager has one `branch_id`), `sessions`, `login_attempts`, `customers`, `purchases`, `interactions`, `followups` (follow-up or inquiry), `audit_log`.
 
 Decisions worth knowing:
 - Money is stored as **integer cents** (no floating point errors: 0.1 + 0.2 problems).
-- Customers have a unique `(branch_id, email)`: same email can exist in two branches, not twice in one.
+- Customers have a unique `(branch_id, email)`: same email can exist in two branches, not twice in one. Phone numbers are deliberately **not** unique, because family members share numbers.
+- Dates are stored as ISO UTC strings, and reports bucket them into **local business days** (Asia/Kolkata by default, `REPORT_TZ_NAME` / `REPORT_TZ_OFFSET_MIN` for another region). A purchase at 1 AM IST counts toward that IST day, not the previous UTC day. Date-only values like a follow-up due date are stored as a plain day, never shifted.
 - `purchases`, `interactions`, `followups` each store `branch_id` **and** use a composite foreign key `(customer_id, branch_id) -> customers(id, branch_id)`. So the database itself refuses a purchase that claims branch 2 for a branch 1 customer. A CHECK also ensures only managers can have a branch.
 - No hard deletes. Customers become inactive, branches become inactive, managers are deactivated. History (purchases, reports) stays correct, and there is an audit trail.
 - Indexes on `(branch_id, registered_at)`, `(branch_id, purchased_at)`, follow-up `(branch_id, status, due_at)` so branch-scoped lists and reports stay fast.
-- Dates are stored as ISO UTC strings.
 
 ## 5. Security, layer by layer
 
-**Login.** Separate endpoints for admin and manager. The wrong portal or wrong password gives the *same* generic error, so an attacker cannot learn which emails exist. The password check always runs, even for unknown emails, so timing does not leak either. After 5 wrong passwords the account locks for 15 minutes. Login is also rate-limited per IP.
+**Login.** Separate endpoints for admin and manager. The wrong portal or wrong password gives the *same* generic error, so an attacker cannot learn which emails exist. The password check always runs, even for unknown emails, so timing does not leak either. Failed attempts are counted per **email + IP pair** (`login_attempts` table): 5 wrong passwords from the same network lock that pair for 15 minutes, but the real user signing in from a different network is unaffected, and a successful login clears the counter. Login is also rate-limited per IP.
 
-**Passwords.** scrypt with a random salt per user. Policy: 10+ characters with upper, lower and a digit. New managers get a generated temporary password shown **once**; they must change it on first login, and until then the API refuses everything except "change password".
+**Passwords.** scrypt with a random salt per user. Policy: 10+ characters with upper, lower and a digit, and a deny-list of common words and patterns (`password`, `qwerty`, repeated characters, sequences like `1234`) so "Passw0rd!Long"-style choices are refused. New managers get a generated temporary password shown **once**; they must change it on first login, and until then the API refuses everything except "change password".
 
 **Sessions.** Server-side sessions. The cookie holds a random 256-bit token; the database stores only its SHA-256 hash, so a database leak does not give working cookies. Cookie flags: HttpOnly (JavaScript cannot read it), SameSite=Strict, Secure in production. Idle timeout 30 minutes, absolute limit 8 hours. Changing a password, deactivating a manager, or moving them to another branch deletes their sessions immediately. Also, **every request re-reads the user row**, so changes apply instantly.
 
@@ -62,7 +62,7 @@ Decisions worth knowing:
 6. Managers with no branch, or whose branch is inactive, get 403 on all data.
 7. Tests loop over every admin route as a manager, and every customer-owned endpoint with a foreign customer ID.
 
-**Injection.** All SQL uses `?` placeholders. Sort columns come from a whitelist, never from user text. Search `%` and `_` are escaped. React escapes output (XSS), and a strict Content-Security-Policy blocks injected scripts. CSV export prefixes cells starting with `= + - @` so Excel cannot run them as formulas.
+**Injection.** All SQL uses `?` placeholders. Sort columns come from a whitelist, never from user text. Search `%` and `_` are escaped. React escapes output (XSS), and a strict Content-Security-Policy blocks injected scripts. CSV export prefixes cells starting with `= + - @` so Excel cannot run them as formulas (plain phone numbers are left untouched so `+91...` stays a number).
 
 **Other:** helmet headers, 100kb body limit, clean JSON errors that never leak stack traces, an audit log (sign-ins, lockouts, branch/manager changes, exports, never passwords).
 
@@ -70,7 +70,9 @@ Decisions worth knowing:
 
 Admin: Dashboard (KPIs with change vs previous period, sales and acquisition charts, branch ranking), Branches (create, edit, deactivate), Managers (create, assign branch, deactivate, reset password), Customers (all branches, filters, CSV export), Follow-ups, Reports (any date range, day or month), Audit log.
 
-Manager: Dashboard (own branch), Customers (search, filter, sort, add, edit), customer page (purchases, interactions, follow-ups and inquiries with priority, due date, status, overdue highlight), Sales and performance.
+Manager: Dashboard (own branch), Customers (search, filter, sort, add, edit), customer page (purchases, interactions, follow-ups and inquiries with priority, due date, status, overdue highlight, assign-to-manager dropdown), Sales and performance.
+
+Two rules worth demoing: an **inactive customer** keeps all history but cannot receive new purchases, interactions or follow-ups until reactivated (the buttons are disabled with an explanation, and the API blocks it too), and **deactivating or moving a manager** clears their follow-up assignments so nothing points at a stale owner.
 
 ## 7. Five-minute demo script
 
@@ -90,11 +92,13 @@ Manager: Dashboard (own branch), Customers (search, filter, sort, add, edit), cu
 - **Why not delete customers?** Sales history and reports must stay correct; deactivation keeps them and is reversible.
 - **How does it scale?** Stateless API apart from the session table (move sessions to Redis for many servers), indexed branch-scoped queries, bounded pagination, aggregations limited to the manager's branch. Next steps: PostgreSQL, full-text search for the customer search box.
 - **Why does the same router serve both portals?** One implementation of the rules, so a fix or a rule applies to both and they cannot disagree.
-- **What would you add with more time?** Customer merge, email/SMS reminders for follow-ups, charts export, 2FA for admins, per-store timezones.
+- **What would you add with more time?** Customer merge, email/SMS reminders for follow-ups, charts export, 2FA for admins, per-store timezones with DST.
+- **How do reports handle timezones?** Timestamps are UTC in the database. Report queries shift them by the business offset inside SQL (`+330 minutes`) before grouping by day, and date-range filters are converted the same way, so "today" means the Indian business day on both server and client.
+- **Why block edits on inactive customers instead of deleting them?** Deleting breaks sales history. Blocking new activity on inactive customers keeps the data clean (no accidental purchases against a closed account) while every report stays reproducible.
 
 ## 9. Known limits (say these honestly)
 
-- Reports use UTC day boundaries (a purchase at 1 AM IST counts toward the previous UTC day).
+- Reports use Asia/Kolkata local days with a fixed offset (India has no daylight saving). For a chain in another region you set `REPORT_TZ_NAME` / `REPORT_TZ_OFFSET_MIN`; a region with DST would want a real timezone library.
 - Customer search uses `LIKE`; for hundreds of thousands of rows you would add SQLite FTS or PostgreSQL trigram indexes.
-- Account lockout can be triggered by someone who knows an email; the per-IP limiter reduces this.
+- Lockout is per email + IP. An attacker who shares the victim's network (same NAT) could still trigger a 15-minute lock for that pair; the real user on any other network is unaffected, and the per-IP login rate limit caps attempts anyway.
 - Sessions live in the database of a single server.

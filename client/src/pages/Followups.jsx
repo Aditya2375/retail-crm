@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, qs } from '../api.js';
-import { useFetch } from '../components/hooks.js';
+import { useBranchManagers, useFetch } from '../components/hooks.js';
 import { Badge, Empty, ErrorBox, Field, Modal, Pager, Spinner } from '../components/ui.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { date, label } from '../format.js';
@@ -10,10 +10,12 @@ function Resolve({ item, portal, onClose, onSaved }) {
   const toast = useToast();
   const [status, setStatus] = useState(item.status); const [note, setNote] = useState(item.resolution_note || '');
   const [priority, setPriority] = useState(item.priority);
+  const [assignedTo, setAssignedTo] = useState(item.assigned_to || '');
+  const managers = useBranchManagers(portal, item.branch_id);
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
   const save = async (e) => {
     e.preventDefault(); setBusy(true); setMsg('');
-    try { await api(`/api/${portal}/followups/${item.id}`, { method: 'PATCH', body: { status, priority, resolution_note: note } }); toast('Updated'); onSaved(); } catch (err) { setMsg(err.message); setBusy(false); }
+    try { await api(`/api/${portal}/followups/${item.id}`, { method: 'PATCH', body: { status, priority, resolution_note: note, assigned_to: assignedTo || null } }); toast('Updated'); onSaved(); } catch (err) { setMsg(err.message); setBusy(false); }
   };
   return (
     <Modal title={item.title} onClose={onClose}>
@@ -25,6 +27,7 @@ function Resolve({ item, portal, onClose, onSaved }) {
           <Field label="Status">{(id) => <select id={id} value={status} onChange={(e) => setStatus(e.target.value)}><option value="open">Open</option><option value="in_progress">In progress</option><option value="done">Done</option><option value="cancelled">Cancelled</option></select>}</Field>
           <Field label="Priority">{(id) => <select id={id} value={priority} onChange={(e) => setPriority(e.target.value)}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>}</Field>
         </div>
+        <Field label="Assign to">{(id) => <select id={id} value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)}><option value="">Unassigned</option>{(managers.data?.data || []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>}</Field>
         <Field label="Resolution note">{(id) => <textarea id={id} rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
         <div className="modal-actions"><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div>
       </form>

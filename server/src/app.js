@@ -12,15 +12,17 @@ import { sharedRouter } from './routes/shared.js';
 import { adminScope, managerScope } from './services/scope.js';
 import { authenticate, csrfGuard, errorHandler, originGuard, passwordGate, requireBranch, requireRole } from './middleware/index.js';
 import { AppError } from './errors.js';
+import { setTz } from './services/tz.js';
 
 export function createApp(overrides = {}) {
   const config = { ...defaultConfig, ...overrides };
   const db = overrides.db ?? openDb(config.dbFile);
+  setTz(config.reportTzName, config.reportTzOffsetMin);
   const app = express();
   app.disable('x-powered-by');
   if (config.trustProxy) app.set('trust proxy', 1);
 
-  app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", 'data:'], objectSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"] } } }));
+  app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'"], imgSrc: ["'self'", 'data:'], objectSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"] } } }));
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   app.use('/api', express.json({ limit: '100kb' }));
   app.use('/api', originGuard(config));
@@ -46,6 +48,10 @@ export function createApp(overrides = {}) {
   const managerChain = [auth, requireRole('manager'), passwordGate, requireBranch, csrfGuard];
   app.get('/api/manager/branch', ...managerChain, (req, res) => {
     res.json(db.prepare('SELECT id, code, name, address, city, phone, status FROM branches WHERE id = ?').get(req.user.branch_id));
+  });
+  // Assignee dropdown: active managers of the CALLER'S branch only (branch comes from the session row).
+  app.get('/api/manager/branch/managers', ...managerChain, (req, res) => {
+    res.json({ data: db.prepare("SELECT id, name FROM users WHERE role = 'manager' AND active = 1 AND branch_id = ? ORDER BY name").all(req.user.branch_id) });
   });
   app.use('/api/manager', ...managerChain, sharedRouter(db, { isAdmin: false, scopeOf: (req) => managerScope(req.user) }));
 

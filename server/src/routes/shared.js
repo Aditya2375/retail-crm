@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import * as v from '../validation.js';
 import { notFound } from '../errors.js';
+import { tz } from '../services/tz.js';
 import { audit } from '../audit.js';
 import * as customers from '../services/customers.js';
 import * as followups from '../services/followups.js';
@@ -69,8 +70,8 @@ export function sharedRouter(db, { isAdmin, scopeOf }) {
     q: z.string().trim().max(100).optional(),
     status: z.enum(['active', 'inactive']).optional(),
     city: z.string().trim().max(80).optional(),
-    registered_from: v.dateOnly.optional().transform((d) => (d ? `${d}T00:00:00.000Z` : undefined)),
-    registered_to: v.dateOnly.optional().transform((d) => (d ? new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString() : undefined)),
+    registered_from: v.dateOnly.optional().transform((d) => (d ? new Date(Date.parse(`${d}T00:00:00Z`) - tz.offsetMin * 60_000).toISOString() : undefined)),
+    registered_to: v.dateOnly.optional().transform((d) => (d ? new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000 - tz.offsetMin * 60_000).toISOString() : undefined)),
     min_spent: z.coerce.number().min(0).max(1e9).optional(),
     max_spent: z.coerce.number().min(0).max(1e9).optional(),
     sort: z.enum(customers.SORT_KEYS).default('registered_at'),

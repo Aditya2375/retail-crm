@@ -23,4 +23,6 @@ export const defaultConfig = {
   // scrypt cost (N). Stored inside every hash, so it can be raised later without breaking old hashes.
   scryptN: Number(env.SCRYPT_N) || 16384,
   serveClient: true,
+  reportTzName: env.REPORT_TZ_NAME || 'Asia/Kolkata',
+  reportTzOffsetMin: env.REPORT_TZ_OFFSET_MIN !== undefined ? Number(env.REPORT_TZ_OFFSET_MIN) : 330,
 };
