@@ -189,7 +189,8 @@ export default function Customers({ portal }) {
               {admin && <td>{c.branch_name}</td>}<td><TagPills tags={c.tags} /></td><td><Badge value={c.status} /></td>
             </tr>))}</tbody>
         </table></div>
-        {!data && loading && <Spinner />}
+        {!data && loading && <div className="table-wrap"><table><tbody>{Array.from({ length: 8 }, (_, i) => (
+          <tr key={i}><td colSpan={10}><div className="skel-row skel" /></td></tr>))}</tbody></table></div>}
         {data && data.data.length === 0 && <Empty>{hasFilter ? 'No customers match these filters.' : 'No customers yet. Add the first one or import a CSV.'}</Empty>}
         <Pager data={data} onPage={setPage} />
       </div>

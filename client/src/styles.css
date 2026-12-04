@@ -268,6 +268,9 @@ td.actions { white-space: nowrap; text-align: right; } td.actions .btn { margin-
 /* ---- print ---- */
 @media print {
   .sidebar, .topbar, .toasts, .no-print, .tabs .btn, td.actions, th.actions, .pager { display: none !important; }
+  .modal-backdrop { position: static; background: none; padding: 0; }
+  .modal { box-shadow: none; border: 0; max-height: none; overflow: visible; width: 100%; margin: 0; }
+  .modal-head { display: none; }
   .main { margin: 0; } .content { padding: 0; max-width: none; }
   body { background: #fff; } .card { border: 0; box-shadow: none; padding: 8px 0; break-inside: avoid; }
   .invoice { border: 0; max-width: none; padding: 0; }
