@@ -42,6 +42,9 @@ Tests: `npm test` (81 API tests: relationship health rules and win-back, cohorts
 - **Cohort retention.** Sign-up month against months since joining, as a heatmap.
 - **Isolation in two layers.** Branch scoping in every query and composite foreign keys in the schema, so a bug in one layer cannot leak another branch.
 
+- **Chain pulse and win-back simulator.** The dashboard opens with plain-language facts computed from the data (30-day sales vs the 30 before, top branch share, top product, repeat-buyer rate) and a slider that estimates what winning back a share of at-risk customers is worth. The assumption is printed on the card.
+- **Guided tour.** A five-step, non-modal tour (button in the top bar; offered once on the synthetic demo accounts) that walks through the pulse, health list, next best action, cohorts and search.
+
 ## Environment variables
 
 `PORT` (4000), `DB_FILE` (./data/crm.db), `NODE_ENV=production` (turns on Secure cookies), `DEMO_LOGIN_HINTS` (demo hosting only, off by default), `SESSION_IDLE_MIN` (30), `SESSION_ABSOLUTE_HOURS` (8), `ALLOWED_ORIGINS` (extra browser origins), `TRUST_PROXY=true` (behind a reverse proxy, so rate limits see real IPs), `COOKIE_SECURE`, `SCRYPT_N`.

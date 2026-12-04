@@ -167,3 +167,20 @@ test('demo accounts are listed only with DEMO_LOGIN_HINTS=true, and only while t
     for (const [k, v] of [['DEMO_LOGIN_HINTS', before.h], ['SEED_DEMO', before.s]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   }
 });
+
+test('insights: numbers agree with the underlying tables and respect branch scope', async () => {
+  const a = await adminClient(S.base);
+  const m = await managerClient(S.base, 1);
+  const all = (await a.get('/api/admin/reports/insights')).body;
+  const mine = (await m.get('/api/manager/reports/insights')).body;
+  const dist = (await a.get('/api/admin/reports/health')).body.data.find((x) => x.health === 'at_risk').customers;
+  assert.equal(all.at_risk.count, dist);
+  assert.ok(all.top_branch && all.top_branch.share_pct > 0 && all.top_branch.share_pct <= 100);
+  assert.equal(mine.top_branch, null, 'managers never see a cross-branch comparison');
+  assert.ok(mine.at_risk.count <= all.at_risk.count);
+  assert.ok(all.at_risk.quarter_cents > 0 && all.at_risk.quarter_cents <= all.at_risk.lifetime_cents);
+  assert.ok(all.repeat_rate_pct >= 0 && all.repeat_rate_pct <= 100);
+  const d30 = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  assert.equal(all.revenue_30_cents, S.db.prepare('SELECT COALESCE(SUM(amount_cents),0) c FROM purchases WHERE purchased_at >= ?').get(d30).c);
+  assert.equal((await a.get('/api/admin/reports/insights?branch_id=1')).status, 200);
+});

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, qs } from '../api.js';
 import { AcquisitionChart, RevenueChart } from '../components/Charts.jsx';
+import Pulse from '../components/Pulse.jsx';
 import { useFetch } from '../components/hooks.js';
 import { Empty, ErrorBox, Spinner, StatCard, Badge, Progress, TierBadge, HEALTH_LABELS, HEALTH_HINT } from '../components/ui.jsx';
 import { date, daysAgoStr, label, money, moneyWhole, num, todayStr } from '../format.js';
@@ -90,6 +91,7 @@ export default function Analytics({ portal, mode }) {
   const health = useFetch(() => api(`${base}/reports/health${qs({ branch_id: admin ? branch : '' })}`), [base, admin, branch]);
   const cohorts = useFetch(() => (detailed ? api(`${base}/reports/cohorts${qs({ branch_id: admin ? branch : '' })}`) : Promise.resolve(null)), [base, admin, branch, detailed]);
   const queue = useFetch(() => (detailed ? Promise.resolve(null) : api(`${base}/customers${qs({ health: 'at_risk', status: 'active', sort: 'total_spent', dir: 'desc', pageSize: 5, branch_id: admin ? branch : '' })}`)), [base, detailed, admin, branch]);
+  const pulse = useFetch(() => (detailed ? Promise.resolve(null) : api(`${base}/reports/insights${qs({ branch_id: admin ? branch : '' })}`)), [base, detailed, admin, branch]);
   const topProds = useFetch(run('top-products'), [from, to, branch]);
   const perf = useFetch(() => (admin && !rangeBad ? api(`/api/admin/reports/branches${qs({ from, to })}`) : Promise.resolve(null)), [admin, from, to]);
 
@@ -122,6 +124,8 @@ export default function Analytics({ portal, mode }) {
       </div>
       {rangeBad && <div className="error-box">Choose a valid date range ("from" must be on or before "to").</div>}
       <ErrorBox error={err} retry={reloadAll} />
+
+      {!detailed && pulse.data && <Pulse data={pulse.data} portal={portal} />}
 
       <div className="stat-grid">
         <StatCard title="Revenue" value={s ? moneyWhole(s.current.revenue_cents) : '…'} delta={s?.change_pct.revenue} sub="vs previous period" />

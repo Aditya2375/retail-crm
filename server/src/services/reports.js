@@ -246,3 +246,49 @@ export function cohortRetention(db, scope, branchId = null, months = 6) {
   }
   return { months, cohorts };
 }
+
+// "Chain pulse": a few plain facts computed from the same tables as the charts, plus the numbers
+// behind the win-back simulator. Everything is scoped like every other report.
+export function insights(db, scope, branchId = null, nowMs = Date.now()) {
+  const p = [];
+  const bw = branchWhere(scope, 'p.branch_id', p, branchId);
+  const d30 = iso(nowMs - 30 * DAY), d60 = iso(nowMs - 60 * DAY);
+  const rev = (from, to) => db.prepare(`SELECT COALESCE(SUM(p.amount_cents),0) AS c, COUNT(*) AS n FROM purchases p WHERE ${bw} AND p.purchased_at >= ? AND p.purchased_at < ?`).get(...p, from, to);
+  const cur = rev(d30, iso(nowMs + DAY)), prev = rev(d60, d30);
+
+  const pp = [];
+  const bwp = branchWhere(scope, 'p.branch_id', pp, branchId);
+  const topProduct = db.prepare(
+    `SELECT i.name, SUM(i.qty) AS units FROM purchase_items i JOIN purchases p ON p.id = i.purchase_id
+     WHERE ${bwp} AND p.purchased_at >= ? GROUP BY i.name ORDER BY units DESC, i.name LIMIT 1`,
+  ).get(...pp, d30) ?? null;
+
+  let topBranch = null;
+  if (scope.branchId == null && branchId == null && cur.c > 0) {
+    const b = db.prepare(
+      `SELECT b.name, SUM(p.amount_cents) AS c FROM purchases p JOIN branches b ON b.id = p.branch_id
+       WHERE p.purchased_at >= ? GROUP BY b.id ORDER BY c DESC LIMIT 1`,
+    ).get(d30);
+    if (b) topBranch = { name: b.name, share_pct: Math.round((b.c / cur.c) * 100) };
+  }
+
+  const cp = [];
+  const bwc = branchWhere(scope, 'c.branch_id', cp, branchId);
+  const rows = db.prepare(
+    `SELECT c.id, c.registered_at, COALESCE(s.total,0) AS total, COALESCE(s.cnt,0) AS cnt, s.last_at,
+            ${healthSql('s.last_at', 's.cnt', 'c.registered_at', nowMs)} AS health
+     FROM customers c LEFT JOIN (SELECT customer_id, SUM(amount_cents) AS total, COUNT(*) AS cnt, MAX(purchased_at) AS last_at FROM purchases GROUP BY customer_id) s ON s.customer_id = c.id
+     WHERE ${bwc} AND c.status = 'active'`,
+  ).all(...cp);
+  const risk = rows.filter((r) => r.health === 'at_risk');
+  const lifetime = risk.reduce((n, r) => n + r.total, 0);
+  // What an at-risk customer used to be worth per 90 days of being a customer (never below 90 days of tenure).
+  const quarter = risk.reduce((n, r) => n + r.total / Math.max(1, (nowMs - Date.parse(r.registered_at)) / (90 * DAY)), 0);
+  const buyers = rows.filter((r) => r.cnt > 0);
+  return {
+    revenue_30_cents: cur.c, revenue_prev_30_cents: prev.c, orders_30: cur.n,
+    top_product: topProduct, top_branch: topBranch,
+    repeat_rate_pct: buyers.length ? Math.round((buyers.filter((r) => r.cnt >= 2).length / buyers.length) * 100) : 0,
+    at_risk: { count: risk.length, lifetime_cents: Math.round(lifetime), quarter_cents: Math.round(quarter) },
+  };
+}

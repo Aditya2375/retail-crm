@@ -4,6 +4,7 @@ import { useAuth } from '../auth.jsx';
 import { applyTheme, getTheme } from '../theme.js';
 import SearchPalette from './SearchPalette.jsx';
 import Notifications from './Notifications.jsx';
+import Tour, { tourSeen } from './Tour.jsx';
 import { Modal } from './ui.jsx';
 
 const NAV = {
@@ -35,6 +36,8 @@ export default function Layout({ portal }) {
   const [open, setOpen] = useState(false);
   const [palette, setPalette] = useState(false);
   const [help, setHelp] = useState(false);
+  // First visit on the synthetic demo accounts: offer the tour once. Real accounts only get the Tour button.
+  const [tour, setTour] = useState(() => !tourSeen() && user.email.endsWith('@retailchain.test') && window.location.pathname === `/${user.role}`);
   const [theme, setTheme] = useState(getTheme());
   const nav = useNavigate();
   const loc = useLocation();
@@ -88,12 +91,14 @@ export default function Layout({ portal }) {
           <button className="search-trigger" onClick={() => setPalette(true)} aria-label="Search anything, Ctrl K">
             <span aria-hidden>⌕</span><span className="search-text">Search anything…</span><kbd>Ctrl K</kbd>
           </button>
+          <button className="btn small tour-btn" onClick={() => setTour(true)}>Tour</button>
           <Notifications portal={portal} />
           <button className="icon-btn" onClick={() => { const next = theme === 'dark' ? 'light' : 'dark'; applyTheme(next); setTheme(next); }}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>{theme === 'dark' ? '☀' : '☾'}</button>
         </header>
         <main className="content"><Outlet /></main>
       </div>
+      {tour && <Tour portal={portal} onClose={() => setTour(false)} />}
       {palette && <SearchPalette portal={portal} onClose={() => setPalette(false)} />}
       {help && <ShortcutsHelp onClose={() => setHelp(false)} />}
     </div>

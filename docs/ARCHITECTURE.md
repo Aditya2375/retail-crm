@@ -39,3 +39,9 @@ Customers are grouped by registration month (business timezone, last 6 months). 
 
 ## Demo login hints (intentional, demo-only)
 `GET /api/auth/demo-accounts` is public by design so a reviewer can sign in with one click on the hosted demo. It returns an empty list unless `DEMO_LOGIN_HINTS=true`. When on, it lists only the synthetic `@retailchain.test` accounts that are active and still have their seeded password (checked against the stored hash, cached per hash), so changing a password removes the account from the list. The data is synthetic. Never set it on a real installation. Test: `server/test/health.test.js`.
+
+## Chain pulse (services/reports.js, `insights`)
+`GET /reports/insights` returns: 30-day revenue and the 30 days before, top product by units, top branch share (admin, all branches only; managers always get null), repeat-buyer rate, and for at-risk customers their count, lifetime spend and an estimated quarterly value. The quarterly value is each customer's lifetime spend divided by their tenure in 90-day quarters (minimum one). The simulator on the client multiplies it by the chosen percentage. It is an estimate, labelled as one. Test: `server/test/health.test.js`.
+
+## Guided tour (client/src/components/Tour.jsx)
+A docked card, not a modal: it navigates between real pages and leaves them usable. Escape closes it; "seen" is remembered in localStorage. No inline styles, so the strict CSP still holds.

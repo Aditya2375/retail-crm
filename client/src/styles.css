@@ -405,3 +405,23 @@ td.actions { max-width: none; } td.actions, td .badge, td .btn { overflow-wrap: 
 
 /* links inside running text are underlined so they never rely on colour alone */
 p a { text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---- chain pulse, simulator, tour ---- */
+.pulse-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; align-items: start; }
+.pulse-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 1.02rem; line-height: 1.45; }
+.pulse-lines li { padding-left: 14px; border-left: 3px solid var(--line); }
+.pulse-lines .up { color: var(--ok); } .pulse-lines .down { color: var(--danger); }
+.sim { background: var(--card-2); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.sim-big { font-family: var(--serif, Georgia, serif); font-size: 2rem; line-height: 1.1; margin: 6px 0 8px; font-variant-numeric: tabular-nums; }
+.sim-slider { display: flex; flex-direction: column; gap: 8px; font-size: .92rem; }
+.sim-slider input { width: 100%; accent-color: var(--accent); }
+@media (max-width: 760px) { .pulse-grid { grid-template-columns: 1fr; } }
+.tour-btn { margin-right: 4px; }
+.tour { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(460px, calc(100vw - 24px)); z-index: 70; background: var(--nav); color: #f3efe4; border: 1px solid var(--nav-line); border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow-lg); }
+.tour h2 { margin: 6px 0 6px; font-size: 1.1rem; color: #fff; outline: none; }
+.tour p { margin: 0 0 12px; line-height: 1.5; color: #d9d3c3; }
+.tour-actions { display: flex; gap: 8px; align-items: center; }
+.tour .btn { background: transparent; color: #f3efe4; border-color: #5a5445; }
+.tour .btn.primary { background: #e9c46a; color: #1a1710; border-color: transparent; }
+.tour-dots { display: flex; gap: 6px; } .tour-dots span { width: 22px; height: 4px; border-radius: 2px; background: #4a4538; }
+.tour-dots .done { background: #8a8470; } .tour-dots .on { background: #e9c46a; }

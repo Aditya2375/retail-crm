@@ -311,6 +311,10 @@ export function sharedRouter(db, { isAdmin, scopeOf }) {
     const q = v.parse(z.object(bq).strip(), req.query);
     res.json({ data: reports.healthDistribution(db, scopeOf(req), branchOrThrow(q.branch_id)) });
   });
+  r.get('/reports/insights', (req, res) => {
+    const q = v.parse(z.object(bq).strip(), req.query);
+    res.json(reports.insights(db, scopeOf(req), branchOrThrow(q.branch_id)));
+  });
   r.get('/reports/cohorts', (req, res) => {
     const q = v.parse(z.object(bq).strip(), req.query);
     res.json(reports.cohortRetention(db, scopeOf(req), branchOrThrow(q.branch_id)));
