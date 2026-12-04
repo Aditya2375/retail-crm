@@ -28,7 +28,7 @@ function HealthBar({ rows, portal }) {
       <ul className="health-legend">
         {HEALTH_ORDER.map((k) => (
           <li key={k}>
-            <Link to={`/${portal}/customers?health=${k}`} title={HEALTH_HINT[k]}>
+            <Link to={`/${portal}/customers?health=${k}&status=active`} title={HEALTH_HINT[k]}>
               <span className={`dot h-${k}`} aria-hidden /> <b>{(by[k] ?? 0).toLocaleString('en-IN')}</b> {HEALTH_LABELS[k]}
               <span className="muted small"> {Math.round(((by[k] ?? 0) / total) * 100)}%</span>
             </Link>

@@ -4,7 +4,7 @@ A centralized CRM for a retail chain. Two roles, **Admin** (whole chain) and **M
 
 Stack: Node 22 + Express 5, SQLite (better-sqlite3), React 19 + Vite, plain CSS. No other frameworks.
 
-Beyond the brief: **relationship health** (every customer is Loyal, Active, New, At risk or Lost from recency and frequency, with a one-click bulk **Win-back call** that queues a follow-up per at-risk customer) and a **cohort retention heatmap**, plus loyalty tiers and lifetime value, customer segments (tags), a product catalogue with line-item purchases, printable invoices, monthly branch targets, a follow-up kanban board with drag and drop, global search (Ctrl+K), a notification centre, bulk actions, CSV import and export, customer timeline, dark mode, keyboard shortcuts, and drill-down charts.
+Beyond the brief: **relationship health** (every customer is Loyal, Active, New, At risk or Lost from recency and frequency, with a one-click bulk **Win-back call** that queues a follow-up only for at-risk and lost customers) and a **cohort retention heatmap**, plus loyalty tiers and lifetime value, customer segments (tags), a product catalogue with line-item purchases, printable invoices, monthly branch targets, a follow-up kanban board with drag and drop, global search (Ctrl+K), a notification centre, bulk actions, CSV import and export, customer timeline, dark mode, keyboard shortcuts, and drill-down charts.
 
 ## Live demo
 
@@ -31,7 +31,7 @@ Real setup without demo data: `ADMIN_EMAIL=you@x.com ADMIN_NAME="You" ADMIN_PASS
 
 Development with hot reload: `npm run dev:server` and `npm run dev:client` (Vite on :5173 proxies /api to :4000).
 
-Tests: `npm test` (79 API tests: relationship health rules and win-back, cohorts, auth, sessions, atomic lockout under parallel attempts, change-password throttle, control-character rejection, RBAC matrix, branch isolation, validation, injection, timezone-aware reports math, products and line items, tags, tiers, targets, timeline, search, notifications, bulk actions, CSV import).
+Tests: `npm test` (80 API tests: relationship health rules and win-back, cohorts, auth, sessions, atomic lockout under parallel attempts, change-password throttle, control-character rejection, RBAC matrix, branch isolation, validation, injection, timezone-aware reports math, products and line items, tags, tiers, targets, timeline, search, notifications, bulk actions, CSV import).
 
 ## What makes it different
 
@@ -58,7 +58,7 @@ server/src
   routes/           auth.js, admin.js (branches, managers, products, targets, audit), shared.js (customers, follow-ups, reports, search, notifications for BOTH portals)
   services/         health (relationship health rules, JS and SQL twins), customers, followups, reports, products, tags, targets, search, notifications, loyalty, scope (the branch-isolation helper), tz (business timezone)
   seed.js create-admin.js
-server/test         79 tests (node:test)
+server/test         80 tests (node:test)
 client/src          React app: pages/, components/, api.js, auth.jsx
 docs                ARCHITECTURE.md, WALKTHROUGH.md, REQUIREMENTS.md, CRITIC_REPORT.md, screens/
 ```

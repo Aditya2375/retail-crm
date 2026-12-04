@@ -284,8 +284,11 @@ export function bulkCustomers(db, scope, user, { ids, action, tag_id }) {
       const ins = db.prepare(`INSERT INTO followups (customer_id, branch_id, kind, title, details, priority, status, due_at, assigned_to, created_by, created_at, updated_at)
                               VALUES (?,?,'follow_up','Win-back call',?,'medium','open',?,NULL,?,?,?)`);
       const due = new Date(Date.now() + 2 * 86_400_000).toISOString();
+      // Only customers who are really slipping (at risk or lost) get a call; healthy ones are skipped.
+      const hs = db.prepare(`SELECT ${healthSql('(SELECT MAX(purchased_at) FROM purchases WHERE customer_id = c.id)', '(SELECT COUNT(*) FROM purchases WHERE customer_id = c.id)', 'c.registered_at')} AS h FROM customers c WHERE c.id = ?`);
       for (const c of found) {
         if (c.status !== 'active' || open.get(c.id)) continue;
+        if (!['at_risk', 'lost'].includes(hs.get(c.id).h)) continue;
         const d = last.get(c.id).d;
         const details = d ? `Last purchase was on ${d.slice(0, 10)}. Check in, ask what they need, mention anything new in store.` : 'No purchase yet. Check in and help them with a first order.';
         ins.run(c.id, c.branch_id, details, due, user.id, now, now);
@@ -293,7 +296,7 @@ export function bulkCustomers(db, scope, user, { ids, action, tag_id }) {
       }
     }
   })();
-  return { matched: found.length, updated };
+  return { matched: found.length, updated, skipped: found.length - updated };
 }
 
 // ---- CSV import -------------------------------------------------------------

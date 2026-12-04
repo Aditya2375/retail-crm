@@ -51,7 +51,7 @@ test('health appears on lists, filters, and the distribution adds up (admin and 
     sum += r.body.total;
   }
   assert.equal(sum, S.db.prepare('SELECT COUNT(*) n FROM customers').get().n, 'every customer is in exactly one segment');
-  assert.equal((await a.get('/api/admin/customers?health=bogus')).status, 400);
+  for (const bad of ['bogus', 'constructor', '__proto__', 'toString']) assert.equal((await a.get('/api/admin/customers?health=' + bad)).status, 400);
   const dist = await a.get('/api/admin/reports/health');
   assert.equal(dist.body.data.length, 5);
   assert.equal(dist.body.data.reduce((n, x) => n + x.customers, 0), S.db.prepare("SELECT COUNT(*) n FROM customers WHERE status='active'").get().n);
@@ -71,6 +71,7 @@ test('win-back bulk action: one open follow-up per active customer, idempotent, 
   const r1 = await m.post('/api/manager/customers/bulk', { ids, action: 'winback' });
   assert.equal(r1.status, 200);
   assert.equal(r1.body.updated, ids.length);
+  assert.equal(r1.body.skipped, 0);
   const r2 = await m.post('/api/manager/customers/bulk', { ids, action: 'winback' });
   assert.equal(r2.body.updated, 0, 'second run creates nothing');
   const n = S.db.prepare(`SELECT COUNT(*) n FROM followups WHERE title='Win-back call' AND customer_id IN (${ids.map(() => '?').join(',')})`).get(...ids).n;
@@ -124,4 +125,22 @@ test('the hand-written signature customers land in the segment their story says'
     const r = await a.get(`/api/admin/customers?q=${encodeURIComponent(name)}`);
     assert.equal(r.body.data[0]?.health, health, name);
   }
+});
+
+test('win-back skips healthy customers and the audit log records created, not just matched', async () => {
+  const m = await managerClient(S.base, 1);
+  const loyal = (await m.get('/api/manager/customers?health=loyal&status=active&pageSize=2')).body.data;
+  const slip = (await m.get('/api/manager/customers?health=lost&status=active&pageSize=2')).body.data;
+  assert.ok(loyal.length && slip.length);
+  const ids = [...loyal, ...slip].map((c) => c.id);
+  const r = await m.post('/api/manager/customers/bulk', { ids, action: 'winback' });
+  assert.equal(r.body.matched, ids.length);
+  assert.equal(r.body.updated, slip.length, 'only lost or at-risk customers get a call');
+  assert.equal(r.body.skipped, loyal.length);
+  const n = S.db.prepare(`SELECT COUNT(*) n FROM followups WHERE title='Win-back call' AND customer_id IN (${loyal.map(() => '?').join(',')})`).get(...loyal.map((c) => c.id)).n;
+  assert.equal(n, 0);
+  const row = S.db.prepare("SELECT * FROM audit_log WHERE action = 'customers.bulk.winback' ORDER BY id DESC LIMIT 1").get();
+  const meta = JSON.parse(row.details ?? row.meta ?? row.detail ?? '{}');
+  assert.equal(meta.created, slip.length);
+  assert.equal(meta.matched, ids.length);
 });

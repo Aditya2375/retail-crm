@@ -118,7 +118,8 @@ export default function Customers({ portal }) {
   const admin = portal === 'admin';
   const [filters, setFilters] = useState(() => {
     const h = new URLSearchParams(window.location.search).get('health');
-    return { q: '', status: '', branch_id: '', registered_from: '', registered_to: '', min_spent: '', tier: '', health: h in HEALTH_LABELS ? h : '', tag_id: '' };
+    const st = new URLSearchParams(window.location.search).get('status');
+    return { q: '', status: st === 'active' || st === 'inactive' ? st : '', branch_id: '', registered_from: '', registered_to: '', min_spent: '', tier: '', health: Object.hasOwn(HEALTH_LABELS, h) ? h : '', tag_id: '' };
   });
   const [sort, setSort] = useState({ sort: 'registered_at', dir: 'desc' });
   const [page, setPage] = useState(1);
@@ -148,7 +149,7 @@ export default function Customers({ portal }) {
   const bulk = async (action, tagId) => {
     try {
       const r = await api(`/api/${portal}/customers/bulk`, { method: 'POST', body: { ids: [...selected], action, tag_id: tagId } });
-      toast(action === 'winback' ? (r.updated ? `${r.updated} win-back follow-up(s) created, due in 2 days` : 'Nothing to create: each already has an open win-back call, or is inactive') : `${r.matched} customer(s) updated`); setSelected(new Set()); reload(); tags.reload();
+      toast(action === 'winback' ? (r.updated ? `${r.updated} win-back follow-up(s) created, due in 2 days${r.skipped ? `. ${r.skipped} skipped (not at risk or lost, inactive, or already queued)` : ''}` : 'Nothing created: none of the selected are at risk or lost, or they are inactive or already queued') : `${r.matched} customer(s) updated`); setSelected(new Set()); reload(); tags.reload();
     } catch (err) { toast(err.message, 'error'); }
   };
 

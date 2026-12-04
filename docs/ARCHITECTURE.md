@@ -25,7 +25,7 @@ Computed on read, never stored, so it cannot go stale.
 "Last activity" is the last purchase, or the registration date if the customer never bought. `healthOf` (JS) and `healthSql` (SQL) implement the same rule; tests check boundaries and compare both for every seeded customer. Inactive customers are excluded from the distribution.
 
 ## Win-back (bulk action)
-`POST /customers/bulk {action:'winback'}` runs in one transaction: all ids are verified inside the caller's scope first (any foreign id fails the whole call with 404), then one open "Win-back call" follow-up is created per active customer that does not already have one. Safe to run twice.
+`POST /customers/bulk {action:'winback'}` runs in one transaction: all ids are verified inside the caller's scope first (any foreign id fails the whole call with 404), then one open "Win-back call" follow-up is created per active customer who is at risk or lost and has none open. Everyone else is skipped and counted in the response (`skipped`). The audit entry records `{matched, created}`. Safe to run twice.
 
 ## Cohort retention (services/reports.js)
 Customers are grouped by registration month (business timezone, last 6 months). For each later month the cell is the share of the cohort with at least one purchase in that month. Months not yet reached are blank, not zero.

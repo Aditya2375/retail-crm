@@ -107,7 +107,7 @@ export function sharedRouter(db, { isAdmin, scopeOf }) {
   r.post('/customers/bulk', (req, res) => {
     const b = v.parse(bulkSchema, req.body);
     const result = customers.bulkCustomers(db, scopeOf(req), req.user, b);
-    audit(db, req, `customers.bulk.${b.action}`, 'customer', null, { count: result.matched });
+    audit(db, req, `customers.bulk.${b.action}`, 'customer', null, { matched: result.matched, [b.action === 'winback' ? 'created' : 'updated']: result.updated });
     res.json(result);
   });
 

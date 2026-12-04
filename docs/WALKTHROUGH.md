@@ -22,7 +22,7 @@ A retail chain has many stores. Head office (Admin) needs to see everything. Eac
 ```
 Browser (React) -- fetch /api/... + cookie + X-CSRF-Token -->
   Express app:
-    helmet (security headers) -> JSON parser (100kb limit) -> Origin check -> rate limit
+    helmet (security headers) -> JSON parser (100kb limit; CSV import has its own 600kb parser) -> Origin check -> rate limit
     /api/auth/*      login, logout, me, change-password
     /api/admin/*     authenticate -> require role admin -> password gate -> CSRF -> admin routes
     /api/manager/*   authenticate -> require role manager -> password gate -> branch gate -> CSRF -> manager routes
@@ -67,7 +67,7 @@ Decisions worth knowing:
 
 **Injection.** All SQL uses `?` placeholders. Sort columns come from a whitelist, never from user text. Search `%` and `_` are escaped. React escapes output (XSS), and a strict Content-Security-Policy blocks injected scripts. CSV export prefixes cells starting with `= + - @` so Excel cannot run them as formulas (plain phone numbers are left untouched so `+91...` stays a number).
 
-**Other:** helmet headers, 100kb body limit, clean JSON errors that never leak stack traces, an audit log (sign-ins, lockouts, branch/manager changes, exports, never passwords).
+**Other:** helmet headers, 100kb body limit (600kb on CSV import only), clean JSON errors that never leak stack traces, an audit log (sign-ins, lockouts, branch/manager changes, exports, never passwords).
 
 ## 6. Features tour (what to click)
 
