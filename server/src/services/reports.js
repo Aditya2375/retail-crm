@@ -45,7 +45,7 @@ export function summary(db, scope, range, branchId = null) {
   const bw2 = branchWhere(scope, 'branch_id', p2, branchId);
   const f = db.prepare(
     `SELECT COALESCE(SUM(status IN ('open','in_progress')),0) AS open_followups,
-            COALESCE(SUM(status IN ('open','in_progress') AND due_at IS NOT NULL AND due_at < ?),0) AS overdue_followups,
+            COALESCE(SUM(status IN ('open','in_progress') AND due_at IS NOT NULL AND substr(due_at,1,10) < substr(?,1,10)),0) AS overdue_followups,
             COALESCE(SUM(kind='inquiry' AND status IN ('open','in_progress')),0) AS open_inquiries
      FROM followups WHERE ${bw2}`,
   ).get(...p2);
@@ -123,7 +123,7 @@ export function branchPerformance(db, range) {
      LEFT JOIN (SELECT branch_id, COUNT(*) new_customers FROM customers WHERE registered_at >= ? AND registered_at < ? GROUP BY branch_id) n ON n.branch_id = b.id
      LEFT JOIN (SELECT branch_id, COUNT(*) total_customers FROM customers GROUP BY branch_id) t ON t.branch_id = b.id
      LEFT JOIN (SELECT branch_id, SUM(status IN ('open','in_progress')) open_followups,
-                SUM(status IN ('open','in_progress') AND due_at IS NOT NULL AND due_at < ?) overdue_followups FROM followups GROUP BY branch_id) f ON f.branch_id = b.id
+                SUM(status IN ('open','in_progress') AND due_at IS NOT NULL AND substr(due_at,1,10) < substr(?,1,10)) overdue_followups FROM followups GROUP BY branch_id) f ON f.branch_id = b.id
      ORDER BY revenue_cents DESC, b.name`,
   ).all(range.start, range.end, range.prevStart, range.prevEnd, range.start, range.end, nowIso());
   const totalRevenue = rows.reduce((a, r) => a + r.revenue_cents, 0);

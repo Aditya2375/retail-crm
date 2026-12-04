@@ -78,7 +78,7 @@ table.dim { opacity: .6; transition: opacity .15s; } td.actions { white-space: n
 .empty { padding: 28px; text-align: center; color: var(--muted); }
 .pager { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); font-size: .85rem; color: var(--muted); gap: 8px; flex-wrap: wrap; } .pager .btn { margin-left: 6px; }
 
-.badge { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: .75rem; font-weight: 600; background: #e8edf5; color: #44526b; }
+.badge { display: inline-block; white-space: nowrap; padding: 2px 9px; border-radius: 99px; font-size: .75rem; font-weight: 600; background: #e8edf5; color: #44526b; }
 .badge.active, .badge.done, .badge.low { background: #def5e8; color: #14653b; } .badge.inactive, .badge.cancelled { background: #eceff3; color: #6b7685; }
 .badge.high { background: #fde4e1; color: #a02a1e; } .badge.medium, .badge.in_progress { background: #fff1d6; color: #8a5200; } .badge.open { background: #dfe9ff; color: #1f47a8; }
 

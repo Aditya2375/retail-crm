@@ -180,3 +180,12 @@ test('CSV starts with a UTF-8 BOM for Excel', async () => {
   const buf = new Uint8Array(await r.arrayBuffer());
   assert.deepEqual([...buf.slice(0, 3)], [0xef, 0xbb, 0xbf]);
 });
+
+test('a follow-up due today is not overdue until the day is over', async () => {
+  const c = (await m1.post('/api/manager/customers', { name: 'Due Today', phone: '9000000002' })).body;
+  const today = new Date().toISOString().slice(0, 10);
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const a = (await m1.post(`/api/manager/customers/${c.id}/followups`, { title: 'today', due_at: today })).body;
+  const b = (await m1.post(`/api/manager/customers/${c.id}/followups`, { title: 'yesterday', due_at: yesterday })).body;
+  assert.equal(a.overdue, 0); assert.equal(b.overdue, 1);
+});

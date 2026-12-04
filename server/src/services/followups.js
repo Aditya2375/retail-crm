@@ -10,7 +10,7 @@ function assertAssignee(db, assignedTo, branchId) {
 }
 
 const SELECT = `SELECT f.*, c.name AS customer_name, b.name AS branch_name, a.name AS assigned_to_name,
-  CASE WHEN f.status IN ('open','in_progress') AND f.due_at IS NOT NULL AND f.due_at < ? THEN 1 ELSE 0 END AS overdue
+  CASE WHEN f.status IN ('open','in_progress') AND f.due_at IS NOT NULL AND substr(f.due_at,1,10) < substr(?,1,10) THEN 1 ELSE 0 END AS overdue
   FROM followups f JOIN customers c ON c.id = f.customer_id JOIN branches b ON b.id = f.branch_id
   LEFT JOIN users a ON a.id = f.assigned_to`;
 
@@ -23,7 +23,7 @@ export function listFollowups(db, scope, q) {
   else if (q.status) { where.push('f.status = ?'); params.push(q.status); }
   if (q.kind) { where.push('f.kind = ?'); params.push(q.kind); }
   if (q.priority) { where.push('f.priority = ?'); params.push(q.priority); }
-  if (q.overdue) { where.push("f.status IN ('open','in_progress') AND f.due_at IS NOT NULL AND f.due_at < ?"); params.push(now); }
+  if (q.overdue) { where.push("f.status IN ('open','in_progress') AND f.due_at IS NOT NULL AND substr(f.due_at,1,10) < substr(?,1,10)"); params.push(now); }
   if (q.mine != null) { where.push('f.assigned_to = ?'); params.push(q.mine); }
   const w = where.join(' AND ');
   const countParams = params.slice(1);
