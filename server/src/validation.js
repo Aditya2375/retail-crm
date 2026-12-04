@@ -17,10 +17,21 @@ const NO_CONTROL_MSG = 'Remove control characters from this text';
 // characters and are removed only at the start or end, next to a space, or when repeated.
 const INVISIBLE = /[\u200B\u200E\u200F\u00AD\uFEFF\u2060]/g;
 const NEWLINES = /[\t\n\r]/;
-const tidyJoiners = (s) => s
-  .replace(/[\u200C\u200D]{2,}/g, '')
-  .replace(/(^|\s)[\u200C\u200D]+/g, '$1')
-  .replace(/[\u200C\u200D]+(?=\s|$)/g, '');
+// Viramas of the Indic scripts: a joiner right after one is part of the spelling (legacy Malayalam
+// chillu "ന്\u200d", Hindi half-forms) and is kept even at the end of a word.
+const VIRAMAS = new Set(['\u094D', '\u09CD', '\u0A4D', '\u0ACD', '\u0B4D', '\u0BCD', '\u0C4D', '\u0CCD', '\u0D4D', '\u0DCA']);
+const PLAIN = /^[\x21-\x7E]$/; // ASCII letter, digit or punctuation: no joiner can mean anything here
+const tidyJoiners = (s) => s.replace(/[\u200C\u200D]+/g, (run, i) => {
+  const prev = s[i - 1] ?? '';
+  const next = s[i + run.length] ?? '';
+  if (VIRAMAS.has(prev)) return run[0]; // keep one
+  if (run.length > 1) return '';
+  if (!prev || !next || /\s/.test(prev) || /\s/.test(next)) return '';
+  if (PLAIN.test(prev) && PLAIN.test(next)) return '';
+  return run;
+});
+// Search compares without joiners on both sides, so "क्ष" finds "क्\u200cष".
+export const stripJoiners = (s) => String(s).replace(/[\u200C\u200D]/g, '');
 const singleLine = (min, max) =>
   z.string()
     .transform((s) => s.replace(INVISIBLE, ''))

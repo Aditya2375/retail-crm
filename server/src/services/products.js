@@ -1,5 +1,6 @@
 import { conflict, notFound } from '../errors.js';
 import { nowIso } from '../db.js';
+import { stripJoiners } from '../validation.js';
 
 const escLike = (s) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
@@ -10,8 +11,8 @@ export function listProducts(db, { q, status, includeInactive = false } = {}) {
   if (!includeInactive) where.push("status = 'active'");
   else if (status) { where.push('status = ?'); params.push(status); }
   if (q) {
-    const like = `%${escLike(q)}%`;
-    where.push("(name LIKE ? ESCAPE '\\' OR sku LIKE ? ESCAPE '\\' OR category LIKE ? ESCAPE '\\')");
+    const like = `%${escLike(stripJoiners(q))}%`;
+    where.push("(REPLACE(REPLACE(name, char(8204), ''), char(8205), '') LIKE ? ESCAPE '\\' OR sku LIKE ? ESCAPE '\\' OR category LIKE ? ESCAPE '\\')");
     params.push(like, like, like);
   }
   return db.prepare(`SELECT * FROM products ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY name COLLATE NOCASE LIMIT 500`).all(...params);

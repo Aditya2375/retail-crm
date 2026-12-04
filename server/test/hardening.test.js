@@ -108,3 +108,25 @@ test('joiners that belong to real words and emoji survive; stray ones are remove
   const names = S.db.prepare("SELECT name FROM customers WHERE email LIKE 'jcsv%@example.com'").all().map((r) => r.name).sort();
   assert.deepEqual(names, [...keep].sort());
 });
+
+test('joiners: virama keeps them, ASCII neighbours lose them, search ignores them', async () => {
+  const m = await managerClient(S.base, 1);
+  const mk = (name) => m.post('/api/manager/customers', { name, email: `v${Math.random().toString(36).slice(2)}@example.com` });
+  for (const n of ['ന്\u200d', 'ന്\u200d Asha', 'क्\u200c']) {
+    const r = await mk(n);
+    assert.equal(r.status, 201, n);
+    assert.equal(r.body.name, n, 'joiner after a virama survives at the end or before a space');
+  }
+  for (const [input, want] of [['Ra\u200dvi', 'Ravi'], ['a\u200b\u200db', 'ab'], ['O\u200cK-1', 'OK-1'], ['न\u200d', 'न'], ['Ra\u200d\u200dvi', 'Ravi'], ['ന്\u200d\u200d', 'ന്\u200d']]) {
+    const r = await mk(input);
+    assert.equal(r.status, 201, JSON.stringify(input));
+    assert.equal(r.body.name, want, JSON.stringify(input));
+  }
+  assert.equal((await mk('Fam 👨\u200D👩')).body.name, 'Fam 👨\u200D👩', 'emoji base keeps its joiner');
+  await mk('क्\u200cष Searchable');
+  const find = async (q) => (await m.get(`/api/manager/customers?q=${encodeURIComponent(q)}`)).body.data.map((c) => c.name);
+  assert.ok((await find('क्ष')).includes('क्\u200cष Searchable'), 'q without joiner finds stored joiner');
+  assert.ok((await find('क्\u200cष')).includes('क्\u200cष Searchable'), 'q with joiner finds stored joiner');
+  const g = await m.get(`/api/manager/search?q=${encodeURIComponent('क्ष')}`);
+  assert.ok(g.body.customers.some((c) => c.name === 'क्\u200cष Searchable'), 'global search too');
+});

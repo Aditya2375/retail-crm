@@ -1,5 +1,5 @@
 import { AppError, badRequest, conflict, notFound } from '../errors.js';
-import { phoneKey } from '../validation.js';
+import { phoneKey, stripJoiners } from '../validation.js';
 import { nowIso } from '../db.js';
 import { branchWhere } from './scope.js';
 import { tierSql } from './loyalty.js';
@@ -40,9 +40,9 @@ export function listCustomers(db, scope, q) {
     params.push(q.tag_id);
   }
   if (q.q) {
-    const like = `%${escLike(q.q)}%`;
+    const like = `%${escLike(stripJoiners(q.q))}%`;
     const digits = q.q.replace(/\D/g, '');
-    const parts = ["c.name LIKE ? ESCAPE '\\'", "c.email LIKE ? ESCAPE '\\'", "c.phone LIKE ? ESCAPE '\\'"];
+    const parts = ["REPLACE(REPLACE(c.name, char(8204), ''), char(8205), '') LIKE ? ESCAPE '\\'", "c.email LIKE ? ESCAPE '\\'", "c.phone LIKE ? ESCAPE '\\'"];
     params.push(like, like, like);
     if (digits.length >= 3) { parts.push("c.phone LIKE ? ESCAPE '\\'"); params.push(`%${digits}%`); }
     where.push(`(${parts.join(' OR ')})`);
