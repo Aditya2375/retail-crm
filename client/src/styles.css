@@ -350,6 +350,7 @@ td.actions { white-space: nowrap; text-align: right; } td.actions .btn { margin-
 .content, .card, .page-head > *, .tab-body, .tl-body, .board-card, .stat { min-width: 0; max-width: 100%; }
 .page-head h1, .page-head .muted, .kv p, .kv dd, .pre, .bc-title, .tl-body, .stat-value, .crumbs { overflow-wrap: anywhere; }
 td, .toast, .error-box, .tagline { overflow-wrap: anywhere; }
-td { min-width: 0; }
+td { min-width: 11ch; max-width: 44ch; } /* wrap long user text, but never squeeze a column to one letter per line */
 .table-wrap { max-width: 100%; position: relative; } /* position: the sr-only header spans must be clipped by the scroller, not the page */
-td.actions, td .badge, td .btn { overflow-wrap: normal; }
+td.actions { max-width: none; } td.actions, td .badge, td .btn { overflow-wrap: normal; }
+@media (max-width: 640px) { .table-wrap > table { min-width: 620px; } }
