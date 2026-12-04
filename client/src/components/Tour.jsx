@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, qs } from '../api.js';
 
-const KEY = 'crm-tour-v1';
-export const tourSeen = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return true; } };
-const markSeen = () => { try { localStorage.setItem(KEY, '1'); } catch { /* private mode */ } };
+// "Seen" is remembered per account, so a second demo login still gets the offer once.
+const key = (email) => `crm-tour-v1:${String(email).toLowerCase()}`;
+export const tourSeen = (email) => { try { return localStorage.getItem(key(email)) === '1'; } catch { return true; } };
+const markSeen = (email) => { try { localStorage.setItem(key(email), '1'); } catch { /* private mode */ } };
 
 // A short guided tour: a small card docked at the bottom that walks through the five things worth seeing.
 // It is not a modal, so the page behind stays visible and usable. Escape closes it.
-export default function Tour({ portal, onClose }) {
+export default function Tour({ portal, email, onClose }) {
   const nav = useNavigate();
   const [i, setI] = useState(0);
   const [sample, setSample] = useState(null);
@@ -26,11 +27,19 @@ export default function Tour({ portal, onClose }) {
   const s = steps[i];
   const last = i === steps.length - 1;
 
-  useEffect(() => { nav(s.to); }, [i, s.to]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The tour starts on whatever page the user is on; it only navigates once they move to another step.
+  const moved = useRef(false);
+  useEffect(() => { if (!moved.current) { moved.current = true; return; } nav(s.to); }, [i, s.to]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { ref.current?.focus(); }, [i]);
-  const close = () => { markSeen(); onClose(); };
+  const close = () => { markSeen(email); onClose(); };
   useEffect(() => {
-    const k = (e) => { if (e.key === 'Escape') close(); };
+    const k = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      // Leave Escape to whatever else is open (search, a form dialog) or being typed into.
+      if (e.target?.closest?.('input, textarea, select, [contenteditable], .modal, .modal-backdrop, .palette, [role="dialog"]:not(.tour)')) return;
+      if (document.querySelector('.modal-backdrop, .palette-backdrop, .palette')) return;
+      close();
+    };
     document.addEventListener('keydown', k);
     return () => document.removeEventListener('keydown', k);
   });

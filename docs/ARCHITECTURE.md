@@ -44,4 +44,4 @@ Customers are grouped by registration month (business timezone, last 6 months). 
 `GET /reports/insights` returns: 30-day revenue and the 30 days before, top product by units, top branch share (admin, all branches only; managers always get null), repeat-buyer rate, and for at-risk customers their count, lifetime spend and an estimated quarterly value. The quarterly value is each customer's lifetime spend divided by their tenure in 90-day quarters (minimum one). The simulator on the client multiplies it by the chosen percentage. It is an estimate, labelled as one. Test: `server/test/health.test.js`.
 
 ## Guided tour (client/src/components/Tour.jsx)
-A docked card, not a modal: it navigates between real pages and leaves them usable. Escape closes it; "seen" is remembered in localStorage. No inline styles, so the strict CSP still holds.
+A docked card, not a modal: it navigates between real pages and leaves them usable. Escape closes it; "seen" is remembered per account in localStorage. No inline styles, so the strict CSP still holds.

@@ -425,3 +425,8 @@ p a { text-decoration: underline; text-underline-offset: 2px; }
 .tour .btn.primary { background: #e9c46a; color: #1a1710; border-color: transparent; }
 .tour-dots { display: flex; gap: 6px; } .tour-dots span { width: 22px; height: 4px; border-radius: 2px; background: #4a4538; }
 .tour-dots .done { background: #8a8470; } .tour-dots .on { background: #e9c46a; }
+
+@media (max-width: 560px) {
+  .tour { bottom: 8px; padding: 10px 12px; max-height: 34vh; overflow: auto; border-radius: 12px; }
+  .tour h2 { font-size: 1rem; margin: 4px 0; } .tour p { font-size: .88rem; line-height: 1.4; margin-bottom: 8px; }
+}

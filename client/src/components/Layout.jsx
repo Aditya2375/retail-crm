@@ -37,7 +37,7 @@ export default function Layout({ portal }) {
   const [palette, setPalette] = useState(false);
   const [help, setHelp] = useState(false);
   // First visit on the synthetic demo accounts: offer the tour once. Real accounts only get the Tour button.
-  const [tour, setTour] = useState(() => !tourSeen() && user.email.endsWith('@retailchain.test') && window.location.pathname === `/${user.role}`);
+  const [tour, setTour] = useState(() => !tourSeen(user.email) && user.email.endsWith('@retailchain.test') && window.location.pathname === `/${user.role}`);
   const [theme, setTheme] = useState(getTheme());
   const nav = useNavigate();
   const loc = useLocation();
@@ -98,7 +98,7 @@ export default function Layout({ portal }) {
         </header>
         <main className="content"><Outlet /></main>
       </div>
-      {tour && <Tour portal={portal} onClose={() => setTour(false)} />}
+      {tour && <Tour portal={portal} email={user.email} onClose={() => setTour(false)} />}
       {palette && <SearchPalette portal={portal} onClose={() => setPalette(false)} />}
       {help && <ShortcutsHelp onClose={() => setHelp(false)} />}
     </div>
